@@ -42,21 +42,30 @@ function parseEnvFile(filePath) {
 function fail(message) {
   console.error("\n[env] Cashmind will not start.\n");
   console.error(message);
-  console.error("\nCopy .env.example → .env.local and fill every required value.\n");
+  console.error(
+    "\nLocally: copy .env.example → .env.local and fill every required value.\nOn Vercel: set the same keys under Project Settings → Environment Variables.\n",
+  );
   process.exit(1);
 }
 
-if (!fs.existsSync(envPath)) {
-  fail("Missing .env.local — required environment file was not found.");
+function readValue(key, fileValues) {
+  const fromProcess = process.env[key];
+  if (fromProcess != null && String(fromProcess).trim()) return String(fromProcess).trim();
+  const fromFile = fileValues[key];
+  if (fromFile != null && String(fromFile).trim()) return String(fromFile).trim();
+  return "";
 }
 
-const env = parseEnvFile(envPath);
-const missing = REQUIRED.filter((key) => !env[key] || !String(env[key]).trim());
+const fileValues = fs.existsSync(envPath) ? parseEnvFile(envPath) : {};
+const missing = REQUIRED.filter((key) => !readValue(key, fileValues));
 
 if (missing.length) {
+  const hasLocalFile = fs.existsSync(envPath);
   fail(
     [
-      "Missing required environment variables in .env.local:",
+      hasLocalFile
+        ? "Missing required environment variables:"
+        : "Missing required environment variables (no .env.local and none set in the environment):",
       ...missing.map((key) => `  - ${key}`),
       "",
       `Optional (not required to start): ${OPTIONAL.join(", ")}`,
@@ -64,4 +73,4 @@ if (missing.length) {
   );
 }
 
-console.log("[env] Required .env.local variables OK.");
+console.log("[env] Required environment variables OK.");
