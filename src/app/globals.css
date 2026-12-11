@@ -1,0 +1,264 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0f2c44;
+  --navy-soft: #173a56;
+  --teal: #1f8a96;
+  --teal-deep: #176f79;
+  --teal-soft: #8ecdd6;
+  --mist: #eef5f8;
+  --canvas: #f3f7fa;
+  --ink: #1c2b3a;
+  --line: #d5e2ea;
+  --void: #05080f;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --muted: #5b6b7c;
+  --background: var(--void);
+  --foreground: #f4f8fb;
+  --app-sidebar: linear-gradient(180deg, #0c2438 0%, #12354f 48%, #0f2c44 100%);
+  --app-header: color-mix(in oklab, white 88%, var(--mist));
+  --shadow-card: 0 1px 0 rgba(15, 44, 68, 0.04), 0 18px 40px -28px rgba(15, 44, 68, 0.45);
+  --shadow-panel: 0 24px 60px -36px rgba(15, 44, 68, 0.55);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-navy: var(--navy);
+  --color-navy-soft: var(--navy-soft);
+  --color-teal: var(--teal);
+  --color-teal-deep: var(--teal-deep);
+  --color-teal-soft: var(--teal-soft);
+  --color-mist: var(--mist);
+  --color-canvas: var(--canvas);
+  --color-ink: var(--ink);
+  --color-line: var(--line);
+  --color-void: var(--void);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--font-body);
+  --shadow-glow: 0 14px 40px -18px rgba(31, 138, 150, 0.45);
+}
+
+/* App workspace atmosphere — subtle depth without looking decorative */
+.app-canvas {
+  background:
+    radial-gradient(ellipse 80% 50% at 100% -10%, rgba(31, 138, 150, 0.08), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 0% 0%, rgba(15, 44, 68, 0.05), transparent 50%),
+    var(--canvas);
+}
+
+.app-sidebar {
+  background: var(--app-sidebar);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+.app-header {
+  background: var(--app-header);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.app-panel {
+  border: 1px solid color-mix(in oklab, var(--line) 88%, white);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.app-table thead th {
+  letter-spacing: 0.06em;
+}
+
+.app-nav-item[aria-current="page"] {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.08));
+  box-shadow: inset 3px 0 0 var(--teal-soft);
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+html {
+  /* Cash figures stay on one baseline and one width in every surface. */
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--teal) 45%, white);
+  color: var(--void);
+}
+
+canvas {
+  outline: none;
+}
+
+.landing-root {
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+.footer-wordmark {
+  font-size: clamp(3.2rem, 16vw, 14rem);
+}
+
+@media (max-width: 640px) {
+  .footer-wordmark {
+    letter-spacing: -0.04em;
+  }
+}
+
+@keyframes scroll-cue-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scaleY(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.scroll-cue {
+  transform-origin: top center;
+  animation: scroll-cue-pulse 1.8s ease-in-out infinite;
+}
+
+/* Pre-hide scroll-reveal targets to avoid FOUC before GSAP boots */
+.reveal-item,
+.stat-item,
+.flow-card,
+.cap-row,
+.line-reveal {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .reveal-item,
+  .stat-item,
+  .flow-card,
+  .cap-row,
+  .line-reveal {
+    opacity: 1;
+  }
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateX(18px) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) translateY(0);
+  }
+}
+
+.toast-enter {
+  animation: toast-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter {
+    animation: none;
+  }
+}
+
+/* Page / content skeleton shimmer — high contrast on canvas & white cards */
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background-image: linear-gradient(
+    105deg,
+    #d5e4ec 0%,
+    #d5e4ec 38%,
+    #f4f9fb 50%,
+    #d5e4ec 62%,
+    #d5e4ec 100%
+  );
+  background-size: 220% 100%;
+  background-color: #d5e4ec;
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background-image: none;
+    background-color: #d5e4ec;
+  }
+}
+
+/* Modern thin scrollbar for dark sidebar */
+.modern-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.modern-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modern-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 8px;
+}
+
+.modern-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+}
+
+.modern-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.modern-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}

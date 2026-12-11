@@ -1,0 +1,52 @@
+[
+  {
+    "id": "usr_demo_001",
+    "name": "Aanya Sharma",
+    "email": "demo@cashmind.app",
+    "password": "Cashmind@Demo1",
+    "role": "Finance Manager",
+    "organizationId": "org_nova_001",
+    "organizationName": "Nova Retail Pvt Ltd",
+    "avatarInitials": "AS"
+  },
+  {
+    "id": "usr_admin_001",
+    "name": "Rahul Mehta",
+    "email": "admin@cashmind.app",
+    "password": "Cashmind@Admin1",
+    "role": "Owner",
+    "organizationId": "org_nova_001",
+    "organizationName": "Nova Retail Pvt Ltd",
+    "avatarInitials": "RM"
+  },
+  {
+    "id": "usr_viewer_001",
+    "name": "Priya Nair",
+    "email": "viewer@cashmind.app",
+    "password": "Cashmind@View1",
+    "role": "Viewer",
+    "organizationId": "org_nova_001",
+    "organizationName": "Nova Retail Pvt Ltd",
+    "avatarInitials": "PN"
+  },
+  {
+    "id": "usr_acct_001",
+    "name": "Karthik Iyer",
+    "email": "accountant@cashmind.app",
+    "password": "Cashmind@Acct1",
+    "role": "Accountant",
+    "organizationId": "org_nova_001",
+    "organizationName": "Nova Retail Pvt Ltd",
+    "avatarInitials": "KI"
+  },
+  {
+    "id": "usr_super_001",
+    "name": "Meera Desai",
+    "email": "super@cashmind.app",
+    "password": "Cashmind@Super1",
+    "role": "Super Admin",
+    "organizationId": "platform",
+    "organizationName": "Cashmind Platform",
+    "avatarInitials": "MD"
+  }
+]

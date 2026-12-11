@@ -1,0 +1,96 @@
+{
+  "brand": {
+    "name": "Cashmind",
+    "tagline": "Collections and cashflow, in one workspace",
+    "description": "Invoice, collect, reconcile, and ask your books — with role-aware AI that never overshares."
+  },
+  "stats": [
+    { "label": "Faster collections vs inbox chase", "value": "38%" },
+    { "label": "Invoice states tracked live", "value": "11" },
+    { "label": "Role-aware AI copilots", "value": "6" },
+    { "label": "Tenant isolation", "value": "100%" }
+  ],
+  "features": [
+    {
+      "id": "collections",
+      "title": "Collect without the chase",
+      "description": "Payment links, timed reminders, and paid status only after verified gateway events.",
+      "icon": "link"
+    },
+    {
+      "id": "cashflow",
+      "title": "Cash you can trust",
+      "description": "Inflow, outflow, runway, and health score — updated from booked activity, not spreadsheet guesswork.",
+      "icon": "trending"
+    },
+    {
+      "id": "copilot",
+      "title": "Ask the books",
+      "description": "Natural-language answers on cash, overdue clients, and spend — scoped to each role’s permissions.",
+      "icon": "sparkles"
+    },
+    {
+      "id": "rbac",
+      "title": "Multi-tenant control",
+      "description": "Owners to viewers get the right tools. Every org stays isolated.",
+      "icon": "shield"
+    },
+    {
+      "id": "reminders",
+      "title": "Reminders that convert",
+      "description": "Pre-due nudges and overdue escalations that shrink days sales outstanding.",
+      "icon": "mail"
+    },
+    {
+      "id": "reports",
+      "title": "Board-ready reports",
+      "description": "Cash flow, P&L, and AI summaries finance can send without reformatting.",
+      "icon": "file"
+    }
+  ],
+  "workflow": [
+    {
+      "step": "01",
+      "title": "Issue the invoice",
+      "description": "Draft lines, tax, and due date. Send when the draft is ready."
+    },
+    {
+      "step": "02",
+      "title": "Share a pay link",
+      "description": "Client opens a checkout with UPI, card, scan, or netbanking."
+    },
+    {
+      "step": "03",
+      "title": "Track and nudge",
+      "description": "Live status on sent, viewed, overdue — reminders fire on schedule."
+    },
+    {
+      "step": "04",
+      "title": "Confirm paid",
+      "description": "Gateway confirmation updates AR, cash, and collection insight."
+    },
+    {
+      "step": "05",
+      "title": "Close the loop",
+      "description": "Receipts, ledger, and alerts stay in sync for the whole team."
+    }
+  ],
+  "testimonials": [
+    {
+      "quote": "We stopped chasing payments in inboxes. Receivables finally feel like a product.",
+      "name": "Neha Kapoor",
+      "role": "Finance Lead, Lattice Commerce"
+    },
+    {
+      "quote": "The copilot answers cash questions in seconds — and never shows data my role shouldn’t see.",
+      "name": "Vikram Desai",
+      "role": "Owner, Harbor Labs"
+    }
+  ],
+  "trust": [
+    "Role-based access",
+    "Tenant isolation",
+    "Verified payment events",
+    "Audit-ready activity"
+  ]
+}
