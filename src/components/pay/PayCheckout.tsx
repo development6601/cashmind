@@ -168,7 +168,7 @@ export function PayCheckout({
   const [method, setMethod] = useState<PayMethod>("upi");
   const [upiApp, setUpiApp] = useState<(typeof UPI_APPS)[number]["id"]>("gpay");
   const [vpa, setVpa] = useState("");
-  const [bank, setBank] = useState(BANKS[0].name);
+  const [bank, setBank] = useState<(typeof BANKS)[number]["name"]>(BANKS[0].name);
   const [card, setCard] = useState({ number: "", name: "", expiry: "", cvv: "" });
   const [cameraOn, setCameraOn] = useState(false);
   const [submitted, setSubmitted] = useState<{ method: PayMethod; label: string } | null>(null);

@@ -870,7 +870,7 @@ export function LandingExperience({
                       item.href.startsWith("#") ? (
                         <li key={item.label}>
                           <NavAnchor
-                            href={item.href}
+                            href={item.href as `#${string}`}
                             className="text-sm text-white/55 transition hover:text-white"
                           >
                             {item.label}
