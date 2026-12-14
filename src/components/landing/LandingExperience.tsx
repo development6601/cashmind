@@ -98,17 +98,29 @@ export function LandingExperience({
   const root = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const workspaceTrackRef = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
 
-  function scrollFlowCards(direction: -1 | 1) {
-    const track = trackRef.current;
+  function scrollSnapTrack(
+    track: HTMLDivElement | null,
+    direction: -1 | 1,
+    cardSelector: string,
+  ) {
     if (!track) return;
-    const card = track.querySelector<HTMLElement>("article.flow-card");
+    const card = track.querySelector<HTMLElement>(cardSelector);
     const styles = window.getComputedStyle(track);
     const gap = Number.parseFloat(styles.columnGap || styles.gap || "16") || 16;
-    const step = (card?.offsetWidth ?? Math.round(track.clientWidth * 0.82)) + gap;
+    const step = (card?.offsetWidth ?? Math.round(track.clientWidth * 0.85)) + gap;
     track.scrollBy({ left: direction * step, behavior: "smooth" });
+  }
+
+  function scrollFlowCards(direction: -1 | 1) {
+    scrollSnapTrack(trackRef.current, direction, "article.flow-card");
+  }
+
+  function scrollWorkspaceCards(direction: -1 | 1) {
+    scrollSnapTrack(workspaceTrackRef.current, direction, "article.workspace-card");
   }
 
   const onHeroSubmit = (e: FormEvent) => {
@@ -191,55 +203,8 @@ export function LandingExperience({
         },
       });
 
-      gsap.utils.toArray<HTMLElement>(".reveal-section").forEach((section) => {
-        const parts = section.querySelectorAll<HTMLElement>(".reveal-item");
-        if (!parts.length) return;
-        gsap.set(parts, { y: reduceMotion ? 0 : 36, opacity: 0 });
-        const tl = gsap.timeline({
-          paused: true,
-          scrollTrigger: {
-            trigger: section,
-            start: "top 80%",
-            toggleActions: toggleIn,
-          },
-        });
-        tl.to(parts, {
-          y: 0,
-          opacity: 1,
-          duration: dur,
-          stagger: reduceMotion ? 0 : 0.08,
-          ease,
-        });
-      });
-
-      gsap.utils.toArray<HTMLElement>(".stat-item").forEach((item) => {
-        const valueEl = item.querySelector<HTMLElement>(".stat-value");
-        const raw = valueEl?.dataset.value ?? "";
-        const numeric = Number(String(raw).replace(/[^\d.]/g, ""));
-        const suffix = String(raw).replace(/[\d.]/g, "");
-        if (!valueEl || Number.isNaN(numeric)) {
-          reveal(item, { y: 24, opacity: 0 }, { y: 0, opacity: 1 }, item.closest("section"));
-          return;
-        }
-        const obj = { val: 0 };
-        gsap.set(item, { opacity: 0, y: reduceMotion ? 0 : 20 });
-        ScrollTrigger.create({
-          trigger: item,
-          start: "top 88%",
-          onEnter: () => {
-            gsap.to(item, { opacity: 1, y: 0, duration: 0.5, ease });
-            gsap.to(obj, {
-              val: numeric,
-              duration: reduceMotion ? 0.01 : 1.2,
-              ease: "power2.out",
-              onUpdate: () => {
-                valueEl.textContent = `${Math.round(obj.val)}${suffix}`;
-              },
-            });
-          },
-        });
-      });
-
+      // Pin collections BEFORE measuring reveal sections below it. Otherwise those
+      // triggers fire during the pin scroll (off-screen) and finish before the user sees them.
       const pin = pinRef.current;
       const track = trackRef.current;
       const canPin = window.matchMedia("(min-width: 900px)").matches;
@@ -266,6 +231,59 @@ export function LandingExperience({
         reveal(card, { y: 30, opacity: 0 }, { y: 0, opacity: 1 }, card, { start: "top 90%" });
       });
 
+      // Per-item triggers (not section-level): pinned Collections above can make a
+      // section trigger fire while cards are still off-screen. Each item animates
+      // when it actually enters the viewport.
+      gsap.utils.toArray<HTMLElement>(".reveal-item").forEach((item) => {
+        gsap.fromTo(
+          item,
+          { y: reduceMotion ? 0 : 36, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: dur,
+            ease,
+            immediateRender: false,
+            overwrite: "auto",
+            scrollTrigger: {
+              trigger: item,
+              start: "top 88%",
+              toggleActions: toggleIn,
+              invalidateOnRefresh: true,
+            },
+          },
+        );
+      });
+
+      gsap.utils.toArray<HTMLElement>(".stat-item").forEach((item) => {
+        const valueEl = item.querySelector<HTMLElement>(".stat-value");
+        const raw = valueEl?.dataset.value ?? "";
+        const numeric = Number(String(raw).replace(/[^\d.]/g, ""));
+        const suffix = String(raw).replace(/[\d.]/g, "");
+        if (!valueEl || Number.isNaN(numeric)) {
+          reveal(item, { y: 24, opacity: 0 }, { y: 0, opacity: 1 }, item.closest("section"));
+          return;
+        }
+        const obj = { val: 0 };
+        gsap.set(item, { opacity: 0, y: reduceMotion ? 0 : 20 });
+        ScrollTrigger.create({
+          trigger: item,
+          start: "top 88%",
+          invalidateOnRefresh: true,
+          onEnter: () => {
+            gsap.to(item, { opacity: 1, y: 0, duration: 0.5, ease });
+            gsap.to(obj, {
+              val: numeric,
+              duration: reduceMotion ? 0.01 : 1.2,
+              ease: "power2.out",
+              onUpdate: () => {
+                valueEl.textContent = `${Math.round(obj.val)}${suffix}`;
+              },
+            });
+          },
+        });
+      });
+
       const footerMark = document.querySelector(".footer-wordmark");
       if (footerMark) {
         reveal(
@@ -276,6 +294,9 @@ export function LandingExperience({
           { start: "top 92%" },
         );
       }
+
+      ScrollTrigger.sort();
+      ScrollTrigger.refresh();
     },
     { scope: root },
   );
@@ -287,7 +308,9 @@ export function LandingExperience({
     // Remeasure after images/layout settle so pin distance includes all 5 cards.
     const t1 = window.setTimeout(refresh, 120);
     const t2 = window.setTimeout(refresh, 600);
-    const imgs = Array.from(document.querySelectorAll<HTMLImageElement>("#collections img"));
+    const imgs = Array.from(
+      document.querySelectorAll<HTMLImageElement>("#collections img, .workspace-card img"),
+    );
     imgs.forEach((img) => {
       if (!img.complete) img.addEventListener("load", refresh, { once: true });
     });
@@ -308,7 +331,7 @@ export function LandingExperience({
 
   return (
     <SmoothScroll>
-      <div ref={root} className="landing-root overflow-x-hidden bg-canvas text-ink">
+      <div ref={root} className="landing-root overflow-x-clip bg-canvas text-ink">
         <SiteNav />
 
         {/* HERO — stacked on mobile/tablet, split grid on desktop (no absolute overlap) */}
@@ -598,44 +621,66 @@ export function LandingExperience({
           </div>
         </section>
 
-        {/* CAPABILITY SHOWCASE — Tranza feature tiles */}
-        <section className="reveal-section bg-mist/60 px-5 py-16 sm:px-8 sm:py-24 lg:py-28">
-          <div className="mx-auto max-w-7xl">
+        {/* CAPABILITY SHOWCASE — snap carousel on phone, grid from md up */}
+        <section className="reveal-section overflow-x-clip bg-mist/60 py-14 sm:py-20 lg:py-28">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
             <div className="max-w-2xl">
               <p className="reveal-item text-[11px] font-semibold uppercase tracking-[0.26em] text-teal">
                 Workspace
               </p>
-              <h2 className="reveal-item mt-3 font-display text-[clamp(1.7rem,4vw,3rem)] font-bold leading-[1.08] tracking-[-0.03em] text-navy">
+              <h2 className="reveal-item mt-3 font-display text-[clamp(1.55rem,6vw,3rem)] font-bold leading-[1.08] tracking-[-0.03em] text-navy">
                 Boost your finance stack with tools that stay in sync.
               </h2>
             </div>
+          </div>
 
-            <div className="mt-8 grid gap-4 sm:mt-12 sm:gap-5 md:grid-cols-2">
-              {WORKSPACE_TILES.map((tile) => (
-                <article
-                  key={tile.title}
-                  className="reveal-item group overflow-hidden rounded-[24px] border border-line bg-white"
-                >
-                  <div className="relative aspect-[16/10] overflow-hidden">
-                    <Image
-                      src={tile.image}
-                      alt={tile.alt}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 50vw"
-                      className="object-cover transition duration-700 group-hover:scale-[1.03]"
-                    />
-                  </div>
-                  <div className="p-6 sm:p-7">
-                    <h3 className="font-display text-xl font-semibold tracking-tight text-navy">
-                      {tile.title}
-                    </h3>
-                    <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">
-                      {tile.blurb}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
+          <div
+            ref={workspaceTrackRef}
+            className="mt-8 flex gap-4 overflow-x-auto px-5 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] snap-x snap-mandatory scroll-px-5 sm:mt-10 sm:gap-5 sm:px-8 sm:scroll-px-8 md:grid md:grid-cols-2 md:gap-5 md:overflow-visible md:px-8 md:pb-0 lg:mx-auto lg:max-w-7xl lg:px-8 [&::-webkit-scrollbar]:hidden"
+          >
+            {WORKSPACE_TILES.map((tile) => (
+              <article
+                key={tile.title}
+                className="workspace-card reveal-item group w-[min(86vw,340px)] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-white sm:w-[min(70vw,380px)] sm:rounded-[24px] md:w-auto"
+              >
+                <div className="relative aspect-[16/10] overflow-hidden">
+                  <Image
+                    src={tile.image}
+                    alt={tile.alt}
+                    fill
+                    sizes="(max-width: 767px) 86vw, 50vw"
+                    className="object-cover transition duration-700 group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="p-5 sm:p-6 md:p-7">
+                  <h3 className="font-display text-lg font-semibold tracking-tight text-navy sm:text-xl">
+                    {tile.title}
+                  </h3>
+                  <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-500">
+                    {tile.blurb}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="mt-5 flex items-center justify-center gap-3 px-5 md:hidden sm:px-8">
+            <button
+              type="button"
+              onClick={() => scrollWorkspaceCards(-1)}
+              aria-label="Previous workspace card"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-navy shadow-sm transition hover:border-teal/40 hover:text-teal active:scale-95"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollWorkspaceCards(1)}
+              aria-label="Next workspace card"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white text-navy shadow-sm transition hover:border-teal/40 hover:text-teal active:scale-95"
+            >
+              <ChevronRight className="h-5 w-5" aria-hidden />
+            </button>
           </div>
         </section>
 
@@ -713,25 +758,25 @@ export function LandingExperience({
         {testimonials.length ? (
           <section
             id="stories"
-            className="reveal-section scroll-mt-24 border-y border-line bg-white px-5 py-16 sm:px-8 sm:py-24 lg:py-28"
+            className="reveal-section scroll-mt-24 border-y border-line bg-white px-5 py-14 sm:px-8 sm:py-24 lg:py-28"
           >
             <div className="mx-auto max-w-7xl">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
+                <div className="max-w-2xl">
                   <p className="reveal-item text-[11px] font-semibold uppercase tracking-[0.26em] text-teal">
                     Customer stories
                   </p>
-                  <h2 className="reveal-item mt-3 font-display text-[clamp(1.9rem,4vw,3rem)] font-bold leading-[1.08] tracking-[-0.03em] text-navy">
+                  <h2 className="reveal-item mt-3 font-display text-[clamp(1.55rem,6vw,3rem)] font-bold leading-[1.08] tracking-[-0.03em] text-navy">
                     The trusted choice for finance teams that ship.
                   </h2>
                 </div>
               </div>
 
-              <div className="mt-12 grid gap-5 md:grid-cols-2">
+              <div className="mt-8 grid gap-4 sm:mt-12 sm:gap-5 md:grid-cols-2">
                 {testimonials.map((item, index) => (
                   <figure
                     key={item.name}
-                    className="reveal-item flex flex-col justify-between rounded-[24px] border border-line bg-canvas/80 p-7 sm:p-8"
+                    className="reveal-item flex flex-col justify-between rounded-[22px] border border-line bg-canvas/80 p-5 sm:rounded-[24px] sm:p-8"
                   >
                     <div>
                       <div className="flex gap-0.5 text-teal" aria-label="5 star rating">
@@ -739,7 +784,7 @@ export function LandingExperience({
                           <Star key={i} className="h-3.5 w-3.5 fill-current" aria-hidden />
                         ))}
                       </div>
-                      <blockquote className="mt-5 font-display text-xl font-semibold leading-snug tracking-tight text-navy sm:text-2xl">
+                      <blockquote className="mt-5 font-display text-[1.15rem] font-semibold leading-snug tracking-tight text-navy sm:text-2xl">
                         “{item.quote}”
                       </blockquote>
                     </div>
@@ -828,8 +873,8 @@ export function LandingExperience({
         </section>
 
         <footer className="overflow-hidden bg-[#071820] text-white">
-          <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-10 pt-12 sm:gap-12 sm:px-8 sm:pb-12 sm:pt-16 lg:grid-cols-[1.2fr_1.8fr]">
-            <div className="min-w-0">
+          <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-10 pt-12 sm:gap-12 sm:px-8 sm:pb-12 sm:pt-16 lg:grid-cols-[1.15fr_1.85fr] lg:gap-14">
+            <div className="reveal-item min-w-0">
               <p className="font-display text-lg font-bold">
                 Cash<span className="text-teal-soft">mind</span>
               </p>
@@ -839,7 +884,7 @@ export function LandingExperience({
               </p>
               <form
                 onSubmit={onHeroSubmit}
-                className="mt-6 flex w-full max-w-sm flex-col gap-2.5 sm:flex-row sm:items-stretch"
+                className="mt-6 flex w-full max-w-md flex-col gap-2.5 sm:max-w-sm sm:flex-row sm:items-stretch"
               >
                 <label className="sr-only" htmlFor="footer-email">
                   Work email
@@ -864,7 +909,7 @@ export function LandingExperience({
               </form>
             </div>
 
-            <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 sm:gap-8">
+            <div className="reveal-item grid grid-cols-2 gap-x-4 gap-y-8 min-[480px]:gap-x-6 sm:grid-cols-4 sm:gap-8">
               {[
                 {
                   title: "Product",
@@ -898,7 +943,7 @@ export function LandingExperience({
                   ],
                 },
               ].map((col) => (
-                <div key={col.title}>
+                <div key={col.title} className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
                     {col.title}
                   </p>
@@ -930,14 +975,14 @@ export function LandingExperience({
             </div>
           </div>
 
-          <p className="mx-auto max-w-7xl border-t border-white/10 px-5 py-5 text-xs text-white/35 sm:px-8">
+          <p className="reveal-item mx-auto max-w-7xl border-t border-white/10 px-5 py-5 text-xs text-white/35 sm:px-8">
             © 2026 Cashmind. Not a regulated banking product.
           </p>
 
           <div className="pointer-events-none relative overflow-hidden select-none px-2">
             <p
               aria-hidden
-              className="footer-wordmark mx-auto w-full text-center font-display text-[clamp(3.5rem,18vw,12rem)] font-bold uppercase leading-none tracking-[-0.06em] text-white/[0.04]"
+              className="footer-wordmark mx-auto w-full text-center font-display text-[clamp(2.8rem,16vw,12rem)] font-bold uppercase leading-none tracking-[-0.06em] text-white/[0.04]"
             >
               Cashmind
             </p>
