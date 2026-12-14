@@ -42,7 +42,7 @@ import { breadcrumbsForPath, type BreadcrumbCrumb } from "@/lib/nav";
 import { resolvePageSkeleton, type PageSkeletonVariant } from "@/lib/page-skeleton";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 export type { PageSkeletonVariant };
 
@@ -1251,32 +1251,99 @@ export function Bars({
 }
 
 export function ScoreRing({ score, label }: { score: number; label: string }) {
-  const radius = 52;
+  const id = useId();
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const radius = 58;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
+  const offset = circumference - (clamped / 100) * circumference;
+
+  const tone =
+    clamped >= 75
+      ? {
+          from: "#0F766E",
+          to: "#14B8A6",
+          track: "#E6F1F2",
+          pill: "border-teal/20 bg-teal/10 text-teal",
+          dot: "bg-teal",
+        }
+      : clamped >= 50
+        ? {
+            from: "#B45309",
+            to: "#F59E0B",
+            track: "#F3EFE8",
+            pill: "border-amber-200 bg-amber-50 text-amber-800",
+            dot: "bg-amber-500",
+          }
+        : {
+            from: "#BE123C",
+            to: "#F43F5E",
+            track: "#F6EAEE",
+            pill: "border-rose-200 bg-rose-50 text-rose-700",
+            dot: "bg-rose-500",
+          };
+
+  const gradientId = `score-ring-grad-${id}`;
+
   return (
-    <div className="flex items-center gap-4">
-      <svg width="132" height="132" viewBox="0 0 132 132" aria-hidden>
-        <circle cx="66" cy="66" r={radius} fill="none" stroke="#e6eef2" strokeWidth="10" />
+    <div className="relative inline-flex items-center justify-center">
+      <svg width="160" height="160" viewBox="0 0 160 160" className="overflow-visible" aria-hidden>
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={tone.from} />
+            <stop offset="100%" stopColor={tone.to} />
+          </linearGradient>
+        </defs>
+        {/* Subtle outer precision telemetry ring */}
         <circle
-          cx="66"
-          cy="66"
+          cx="80"
+          cy="80"
+          r="70"
+          fill="none"
+          stroke="#E2E8F0"
+          strokeWidth="1"
+          strokeDasharray="2 5"
+        />
+        {/* Base track */}
+        <circle
+          cx="80"
+          cy="80"
           r={radius}
           fill="none"
-          stroke="#2e8b9a"
-          strokeWidth="10"
+          stroke={tone.track}
+          strokeWidth="11"
+        />
+        {/* Active progress arc */}
+        <circle
+          cx="80"
+          cy="80"
+          r={radius}
+          fill="none"
+          stroke={`url(#${gradientId})`}
+          strokeWidth="11"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          transform="rotate(-90 66 66)"
+          transform="rotate(-90 80 80)"
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
         />
-        <text x="66" y="62" textAnchor="middle" className="fill-navy" fontSize="28" fontWeight="700">
-          {score}
-        </text>
-        <text x="66" y="82" textAnchor="middle" className="fill-slate-500" fontSize="11">
-          {label}
-        </text>
       </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <div className="flex items-baseline gap-0.5">
+          <span className="font-display text-[34px] font-bold leading-none tracking-tight text-navy tabular-nums">
+            {clamped}
+          </span>
+          <span className="text-[11px] font-medium text-slate-400 tabular-nums">/100</span>
+        </div>
+        <span
+          className={cn(
+            "mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight",
+            tone.pill,
+          )}
+        >
+          <span className={cn("h-1.5 w-1.5 rounded-full", tone.dot)} aria-hidden />
+          {label}
+        </span>
+      </div>
     </div>
   );
 }

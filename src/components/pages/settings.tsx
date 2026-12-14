@@ -231,6 +231,7 @@ const PERMISSION_META: Record<Permission, { group: string; detail: string }> = {
   roles: { group: "Workspace Administration", detail: "Modify permission grants for lower-ranked roles." },
   org: { group: "Workspace Administration", detail: "Edit company profile, GSTIN, address, and integrations." },
   subscription: { group: "Workspace Administration", detail: "Manage workspace plan, seats, and subscription billing." },
+  support: { group: "Workspace Administration", detail: "Create, view, and reply to workspace support tickets." },
   self: { group: "Workspace Administration", detail: "Manage personal profile and notification settings." },
   platform: { group: "Workspace Administration", detail: "Platform-level administration." },
 };

@@ -3,7 +3,9 @@
 import { Logo } from "@/components/brand/Logo";
 import { Locked, RoutePageSkeleton, SkeletonBlock } from "@/components/app/ui";
 import { useDemoState } from "@/lib/demo-store";
+import { markAllNotificationsRead, markNotificationRead } from "@/lib/actions";
 import { logout } from "@/lib/auth";
+import { formatWhen } from "@/lib/format";
 import { activeHref, permissionForPath, platformNav, workspaceNav, type NavSection } from "@/lib/nav";
 import { can } from "@/lib/permissions";
 import { clearSession, useSession } from "@/lib/session";
@@ -13,8 +15,10 @@ import {
   Activity,
   AlarmClock,
   ArrowLeftRight,
+  ArrowRight,
   Bell,
   Building2,
+  CheckCheck,
   CreditCard,
   FileBarChart,
   History,
@@ -125,6 +129,9 @@ function Shell({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationsRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -171,8 +178,34 @@ function Shell({
   useEffect(() => {
     setOpen(false);
     setMenu(false);
+    setNotificationsOpen(false);
     setQuery("");
   }, [pathname]);
+
+  useEffect(() => {
+    if (!notificationsOpen && !menu) return;
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (notificationsOpen && notificationsRef.current && !notificationsRef.current.contains(target)) {
+        setNotificationsOpen(false);
+      }
+      if (menu && menuRef.current && !menuRef.current.contains(target)) {
+        setMenu(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setNotificationsOpen(false);
+        setMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notificationsOpen, menu]);
 
   const visible = useMemo(() => {
     if (!session) return [];
@@ -217,9 +250,12 @@ function Shell({
   const current = activeHref(pathname, sections);
   const required = permissionForPath(pathname, sections);
   const allowed = !required || can(session.role, required, state, session.organizationId);
-  const unread = state.notifications.filter(
-    (item) => item.userId === session.id && item.organizationId === session.organizationId && !item.read,
-  ).length;
+  const unreadNotifications = state.notifications
+    .filter(
+      (item) => item.userId === session.id && item.organizationId === session.organizationId && !item.read,
+    )
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const unread = unreadNotifications.length;
 
   const nav = (
     <div className="flex h-full min-h-0 flex-col">
@@ -302,18 +338,120 @@ function Shell({
             ) : null}
           </div>
           {variant === "workspace" ? (
-            <Link href="/app/notifications" className="relative rounded-xl p-2 text-navy transition hover:bg-mist" aria-label="Notifications">
-              <Bell className="h-5 w-5" />
-              {unread ? (
-                <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-teal px-1 text-[10px] font-bold text-white">
-                  {unread}
-                </span>
+            <div ref={notificationsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen((value) => !value);
+                  setMenu(false);
+                }}
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+                aria-haspopup="dialog"
+                className={cn(
+                  "relative rounded-xl p-2 text-navy transition hover:bg-mist",
+                  notificationsOpen && "bg-mist",
+                )}
+              >
+                <Bell className="h-5 w-5" />
+                {unread ? (
+                  <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-teal px-1 text-[10px] font-bold text-white tabular-nums">
+                    {unread}
+                  </span>
+                ) : null}
+              </button>
+              {notificationsOpen ? (
+                <div
+                  role="dialog"
+                  aria-label="New notifications"
+                  className={cn(
+                    "z-30 overflow-hidden rounded-2xl border border-line bg-white shadow-[var(--shadow-panel)]",
+                    // Narrow viewports: pin to the screen so parent overflow/clipping can't cut the left edge.
+                    "fixed inset-x-3 top-[4.25rem] w-auto",
+                    // Larger screens: anchor under the bell.
+                    "sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[340px] sm:max-w-[calc(100vw-2rem)]",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-3 sm:px-4">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-sm font-semibold text-navy">Notifications</p>
+                      {unread ? (
+                        <span className="shrink-0 rounded-full bg-teal/12 px-2 py-0.5 text-[11px] font-semibold text-teal tabular-nums">
+                          {unread} new
+                        </span>
+                      ) : null}
+                    </div>
+                    {unread ? (
+                      <button
+                        type="button"
+                        onClick={() => markAllNotificationsRead()}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-teal transition hover:bg-teal/10"
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" />
+                        Mark all read
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="modern-scroll max-h-80 overflow-y-auto divide-y divide-line/80">
+                    {unreadNotifications.length ? (
+                      unreadNotifications.map((item) => {
+                        const dotTone =
+                          item.tone === "bad" || item.tone === "danger"
+                            ? "bg-rose-500"
+                            : item.tone === "warn" || item.tone === "warning"
+                              ? "bg-amber-500"
+                              : "bg-teal";
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              markNotificationRead(item.id);
+                              setNotificationsOpen(false);
+                              if (item.href) router.push(item.href);
+                            }}
+                            className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-mist/70"
+                          >
+                            <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dotTone)} aria-hidden />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-navy">{item.title}</span>
+                              <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-slate-600">
+                                {item.body}
+                              </span>
+                              <span className="mt-1 block text-[11px] text-slate-400">
+                                {formatWhen(item.createdAt)}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="px-4 py-8 text-center">
+                        <p className="text-sm font-semibold text-navy">All caught up</p>
+                        <p className="mt-1 text-xs text-muted">No new notifications right now.</p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="border-t border-line bg-mist/40 p-2">
+                    <Link
+                      href="/app/notifications"
+                      onClick={() => setNotificationsOpen(false)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-navy transition hover:bg-white hover:text-teal"
+                    >
+                      See all notifications
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
               ) : null}
-            </Link>
+            </div>
           ) : null}
-          <div className="relative">
+          <div ref={menuRef} className="relative">
             <button
-              onClick={() => setMenu((value) => !value)}
+              onClick={() => {
+                setMenu((value) => !value);
+                setNotificationsOpen(false);
+              }}
               className="flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-1.5 transition hover:border-line hover:bg-white"
             >
               <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-navy to-navy-soft text-xs font-bold text-white shadow-sm">
@@ -331,7 +469,12 @@ function Shell({
                   <p className="text-xs text-muted">{session.email}</p>
                 </div>
                 {variant === "workspace" ? (
-                  <Link href="/app/profile" className="mt-1 block rounded-lg px-3 py-2 text-sm hover:bg-mist">
+                  <Link
+                    href="/app/profile"
+                    onClick={() => setMenu(false)}
+                    className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-mist"
+                  >
+                    <UserCircle className="h-4 w-4 text-slate-500" />
                     Profile & security
                   </Link>
                 ) : null}

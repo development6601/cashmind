@@ -70,6 +70,7 @@ export function resolvePageSkeleton(pathname: string | null | undefined): PageSk
     { test: /^\/app\/team$/, config: { title: "Team", variant: "table" } },
     { test: /^\/app\/roles$/, config: { title: "Roles and permissions", variant: "form" } },
     { test: /^\/app\/announcements$/, config: { title: "Announcements", variant: "cards" } },
+    { test: /^\/app\/support$/, config: { title: "Support tickets", variant: "inbox" } },
     { test: /^\/app\/notifications\/preferences$/, config: { title: "Notification settings", variant: "form" } },
     { test: /^\/app\/notifications$/, config: { title: "Notifications", variant: "table" } },
     { test: /^\/app\/settings$/, config: { title: "Company settings", variant: "form" } },

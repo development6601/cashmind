@@ -13,6 +13,7 @@ import {
   Page,
   PageLoadingSkeleton,
   Pagination,
+  SkeletonBlock,
   Stat,
   StatusBadge,
   inputClass,
@@ -77,7 +78,22 @@ function RowActions({ children }: { children: ReactNode }) {
 export function AccountsPage() {
   const ws = useWorkspace();
   const [createOpen, setCreateOpen] = useState(false);
+  const [syncingIds, setSyncingIds] = useState<Record<string, boolean>>({});
   const ready = usePageReady(2000, ws.orgId);
+
+  function handleSyncAccount(id: string) {
+    if (syncingIds[id]) return;
+    setSyncingIds((current) => ({ ...current, [id]: true }));
+    const delay = Math.floor(650 + Math.random() * 800);
+    window.setTimeout(() => {
+      syncAccount(id);
+      setSyncingIds((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }, delay);
+  }
   const list = useListQuery({
     rows: ws.accounts.map((account) => ({ ...account, currency: account.currency || "INR" })),
     searchKeys: ["name", "institution", "kind", "mask", "ifsc", "currency", "swift", "country"],
@@ -140,6 +156,7 @@ export function AccountsPage() {
           ...(ws.allow("finance.write") ? [{ header: "", className: "text-right" }] : []),
         ]}
         rows={list.visible.map((account) => {
+          const isSyncing = Boolean(syncingIds[account.id]);
           const currency = account.currency || "INR";
           const maskIfsc = account.swift
             ? `${account.mask} · ${account.swift}`
@@ -154,18 +171,32 @@ export function AccountsPage() {
             <StatusBadge key={`${account.id}-ccy`} value={currency} />,
             <span key={`${account.id}-kind`} className="capitalize">{account.kind}</span>,
             <span key={`${account.id}-mask`} className="font-mono text-xs text-slate-600">{maskIfsc}</span>,
-            <span key={`${account.id}-bal`} className="block text-right font-semibold tabular-nums">
-              {money(account.balance, currency)}
-            </span>,
-            <span key={`${account.id}-sync`} className="text-xs text-slate-500">
-              {account.lastSyncedAt ? formatWhen(account.lastSyncedAt) : "—"}
-            </span>,
+            isSyncing ? (
+              <SkeletonBlock key={`${account.id}-bal`} className="ml-auto h-5 w-24 rounded-md" />
+            ) : (
+              <span key={`${account.id}-bal`} className="block text-right font-semibold tabular-nums">
+                {money(account.balance, currency)}
+              </span>
+            ),
+            isSyncing ? (
+              <SkeletonBlock key={`${account.id}-sync`} className="h-4 w-24 rounded-md" />
+            ) : (
+              <span key={`${account.id}-sync`} className="text-xs text-slate-500">
+                {account.lastSyncedAt ? formatWhen(account.lastSyncedAt) : "—"}
+              </span>
+            ),
           ];
           if (ws.allow("finance.write")) {
             cells.push(
               <RowActions key={`${account.id}-actions`}>
-                <Button type="button" variant="outline" className="h-9 px-3" onClick={() => syncAccount(account.id)}>
-                  Sync
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 px-3"
+                  disabled={isSyncing}
+                  onClick={() => handleSyncAccount(account.id)}
+                >
+                  {isSyncing ? "Syncing…" : "Sync"}
                 </Button>
                 <Button type="button" variant="outline" className="h-9 px-3" onClick={() => archiveAccount(account.id)}>
                   Archive
@@ -536,7 +567,13 @@ export function TransactionsPage() {
         onPageSizeChange={list.setPageSize}
       />
 
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title="Add transaction" description="Creates a posted entry and updates the account balance.">
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Add transaction"
+        description="Creates a posted entry and updates the account balance."
+        className="max-w-2xl"
+      >
         <TransactionForm
           accounts={ws.accounts}
           submitLabel="Post transaction"
@@ -957,7 +994,7 @@ export function ExpensesPage() {
         onClose={() => setCreateOpen(false)}
         title="Submit expense"
         description="Pending claims route to approvers with expense.approve access."
-        className="max-w-lg"
+        className="max-w-2xl"
       >
         <ExpenseForm
           accounts={ws.accounts}
@@ -1001,6 +1038,8 @@ function ExpenseForm({
     date: string;
     note: string;
     receiptName?: string;
+    receiptDataUrl?: string;
+    receiptMime?: string;
     paymentMethod?: "bank" | "cash" | "reimburse";
     accountId?: string;
     reference?: string;
@@ -1014,6 +1053,8 @@ function ExpenseForm({
     date: string;
     note: string;
     receiptName?: string;
+    receiptDataUrl?: string;
+    receiptMime?: string;
     paymentMethod?: "bank" | "cash" | "reimburse";
     accountId?: string;
     reference?: string;
@@ -1030,6 +1071,8 @@ function ExpenseForm({
   const [accountId, setAccountId] = useState(initial?.accountId ?? "");
   const [reference, setReference] = useState(initial?.reference ?? "");
   const [receiptName, setReceiptName] = useState(initial?.receiptName ?? "");
+  const [receiptDataUrl, setReceiptDataUrl] = useState<string | undefined>(initial?.receiptDataUrl);
+  const [receiptMime, setReceiptMime] = useState<string | undefined>(initial?.receiptMime);
   const [receiptSize, setReceiptSize] = useState<number | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -1045,25 +1088,53 @@ function ExpenseForm({
 
   function attachReceipt(file: File | null | undefined) {
     if (!file) return;
-    if (file.size > RECEIPT_MAX_BYTES) {
-      setReceiptError("Receipt must be 2 MB or smaller. The file was not attached.");
+    const allowedMimes = new Set(["application/pdf", "image/png", "image/jpeg"]);
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const allowedExts = new Set(["pdf", "png", "jpg", "jpeg"]);
+    if (!allowedExts.has(ext) || (file.type && !allowedMimes.has(file.type))) {
+      setReceiptError("Only PDF, PNG, or JPG files are allowed.");
       setReceiptName("");
+      setReceiptDataUrl(undefined);
+      setReceiptMime(undefined);
       setReceiptSize(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    // Frontend-only: keep the filename for the expense record. No upload/storage.
+    if (file.size > RECEIPT_MAX_BYTES) {
+      setReceiptError("Receipt must be 2 MB or smaller. The file was not attached.");
+      setReceiptName("");
+      setReceiptDataUrl(undefined);
+      setReceiptMime(undefined);
+      setReceiptSize(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    const inferredMime =
+      file.type || (ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : "image/jpeg");
     setReceiptError(null);
     setReceiptName(file.name);
+    setReceiptMime(inferredMime);
     setReceiptSize(file.size);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setReceiptDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   function clearReceipt() {
     setReceiptName("");
+    setReceiptDataUrl(undefined);
+    setReceiptMime(undefined);
     setReceiptSize(null);
     setReceiptError(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
+
+  const noteWords = note.trim() ? note.trim().split(/\s+/).length : 0;
+  const noteTooLong = noteWords > 200;
 
   return (
     <form
@@ -1071,7 +1142,7 @@ function ExpenseForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!merchant.trim() || amount <= 0) return;
-        if (receiptError) return;
+        if (receiptError || noteTooLong) return;
         onSubmit({
           merchant,
           category,
@@ -1079,6 +1150,8 @@ function ExpenseForm({
           date,
           note,
           receiptName: receiptName.trim() || "receipt.pdf",
+          receiptDataUrl,
+          receiptMime,
           paymentMethod,
           accountId: paymentMethod === "reimburse" ? undefined : effectiveAccountId || undefined,
           reference: reference.trim() || undefined,
@@ -1130,11 +1203,11 @@ function ExpenseForm({
           </Field>
         ) : null}
         <div className="sm:col-span-2">
-          <Field label="Receipt" hint="Choose a file under 2 MB. Only the file name is saved — nothing is uploaded.">
+          <Field label="Receipt" hint="Strictly PDF, PNG, or JPG up to 2 MB (previewable locally in demo).">
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.doc,.docx"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               className="sr-only"
               onChange={(event) => attachReceipt(event.target.files?.[0])}
             />
@@ -1163,28 +1236,53 @@ function ExpenseForm({
               }`}
             >
               {receiptName ? (
-                <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal ring-1 ring-line">
-                    <Paperclip className="h-4 w-4" aria-hidden />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-navy">{receiptName}</p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {receiptSize != null ? `${formatFileSize(receiptSize)} · ` : ""}
-                      Name saved with this claim
-                    </p>
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal ring-1 ring-line">
+                      <Paperclip className="h-4 w-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-navy">{receiptName}</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {receiptSize != null ? `${formatFileSize(receiptSize)} · ` : ""}
+                        {receiptDataUrl ? "Ready to preview" : "Name saved with this claim"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-navy"
+                      aria-label="Remove receipt"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        clearReceipt();
+                      }}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-navy"
-                    aria-label="Remove receipt"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      clearReceipt();
-                    }}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  {receiptDataUrl && receiptMime?.startsWith("image/") ? (
+                    <div
+                      className="overflow-hidden rounded-xl border border-line bg-white p-2"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <img
+                        src={receiptDataUrl}
+                        alt={receiptName}
+                        className="max-h-40 w-full rounded-lg object-contain"
+                      />
+                    </div>
+                  ) : receiptDataUrl && receiptMime === "application/pdf" ? (
+                    <div
+                      className="overflow-hidden rounded-xl border border-line bg-white"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <iframe
+                        src={receiptDataUrl}
+                        title={receiptName}
+                        className="h-44 w-full"
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className="flex flex-col items-center text-center">
@@ -1200,8 +1298,16 @@ function ExpenseForm({
           </Field>
         </div>
         <div className="sm:col-span-2">
-          <Field label="Note">
-            <textarea className={`${inputClass()} h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Field
+            label="Note"
+            hint={`${noteWords} / 200 words`}
+            error={noteTooLong ? "Note must be 200 words or fewer." : undefined}
+          >
+            <textarea
+              className={`${inputClass(noteTooLong ? "error" : undefined)} h-20 py-2`}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </Field>
         </div>
       </div>
@@ -1226,6 +1332,8 @@ export function ExpenseDetailPage() {
   const expense = ws.expenses.find((item) => item.id === params.id);
   const ready = usePageReady(2000, `${params.id}-${ws.orgId}`);
   const [selectedAccountId, setSelectedAccountId] = useState("");
+  const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   if (!ready) return <PageLoadingSkeleton title="Expense" variant="form" />;
   if (!ws.org) return null;
   if (!expense) return <Page title="Expense not found"><BackLink href="/app/expenses">All expenses</BackLink></Page>;
@@ -1268,129 +1376,336 @@ export function ExpenseDetailPage() {
         ? "Company Bank / Card"
         : "Personal · Reimburse later";
 
+  const fileExt = expense.receiptName.split(".").pop()?.toUpperCase() || "FILE";
+  const ledgerImpactLabel =
+    expense.status === "approved"
+      ? "Posted to ledger"
+      : expense.status === "rejected"
+        ? "No ledger impact"
+        : "Not yet posted";
+
   return (
     <Page
       eyebrow={expense.category}
       title={expense.merchant}
-      description={expense.note || "No note provided."}
+      description={`Submitted by ${expense.submittedBy} · ${formatDate(expense.date)}`}
       actions={
         canWrite ? (
-          <Button type="button" variant="outline" onClick={() => archiveExpense(expense.id)}>
-            Archive
-          </Button>
+          <div className="flex items-center gap-2">
+            {expense.status === "pending" ? (
+              <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+                Edit
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" onClick={() => archiveExpense(expense.id)}>
+              Archive
+            </Button>
+          </div>
         ) : null
       }
     >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Amount" value={inr(expense.amount)} />
-        <Card><p className="text-xs uppercase text-slate-500">Status</p><div className="mt-2"><StatusBadge value={expense.status} /></div></Card>
-        <Card><p className="text-xs uppercase text-slate-500">Receipt</p><p className="mt-2 text-sm font-medium text-navy">{expense.receiptName}</p></Card>
-      </div>
-
-      <Card>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm text-slate-600">
-              Submitted by <span className="font-semibold text-navy">{expense.submittedBy}</span> on {formatDate(expense.date)}.
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              Payment mode: <span className="font-medium text-navy">{modeLabel}</span>
-              {linkedAccount ? ` · ${linkedAccount.name} (${linkedAccount.institution})` : ""}
-              {expense.reference ? ` · Ref: ${expense.reference}` : ""}
-            </p>
-          </div>
-          {linkedTx ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <BackLink href={`/app/transactions/${linkedTx.id}`}>View linked transaction</BackLink>
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left main column */}
+        <div className="space-y-5 lg:col-span-8">
+          {/* Executive Expense Summary Card */}
+          <Card className="overflow-hidden p-0">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line/80 bg-[linear-gradient(180deg,#f8fbfc_0%,#ffffff_100%)] px-5 py-5 sm:px-6">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Claim amount
+                </p>
+                <p className="mt-1 font-display text-3xl font-bold tracking-tight text-navy tabular-nums sm:text-4xl">
+                  {inr(expense.amount)}
+                </p>
+              </div>
+              <div className="flex flex-col items-end gap-1.5">
+                <StatusBadge value={expense.status} />
+                <span className="text-xs text-muted">{modeLabel}</span>
+              </div>
             </div>
-          ) : null}
+
+            <div className="grid gap-3 p-5 sm:grid-cols-2 sm:px-6">
+              <div className="rounded-xl border border-line/70 bg-mist/40 px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Submitted by</p>
+                <p className="mt-1 text-sm font-semibold text-navy">{expense.submittedBy}</p>
+              </div>
+              <div className="rounded-xl border border-line/70 bg-mist/40 px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Expense date</p>
+                <p className="mt-1 text-sm font-semibold text-navy tabular-nums">{formatDate(expense.date)}</p>
+              </div>
+              <div className="rounded-xl border border-line/70 bg-mist/40 px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Account</p>
+                <p className="mt-1 truncate text-sm font-semibold text-navy">
+                  {linkedAccount ? `${linkedAccount.name} · ${linkedAccount.institution}` : "Assigned at approval"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-line/70 bg-mist/40 px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Reference</p>
+                <p className="mt-1 truncate font-mono text-xs font-medium text-navy">
+                  {expense.reference || "—"}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-line/80 px-5 py-4 sm:px-6">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Note</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+                {expense.note || <span className="italic text-slate-400">No note provided with this claim.</span>}
+              </p>
+            </div>
+          </Card>
+
+          {/* Approval, Reconciliation & Ledger Settlement Card */}
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base font-bold text-navy">
+                  {expense.status === "pending" ? "Approval & settlement" : "Ledger settlement"}
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  {expense.status === "pending"
+                    ? "Approving posts a debit to the selected account and locks this claim."
+                    : expense.status === "approved"
+                      ? "This claim has been approved and settled."
+                      : "This claim was rejected and has no ledger impact."}
+                </p>
+              </div>
+              {linkedTx ? (
+                <BackLink href={`/app/transactions/${linkedTx.id}`}>View linked transaction</BackLink>
+              ) : null}
+            </div>
+
+            {linkedTx ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal/25 bg-teal/5 px-4 py-3 text-xs">
+                <span className="inline-flex items-center gap-2 font-medium text-navy">
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-teal" aria-hidden="true" />
+                  Linked to ledger debit: {linkedTx.description} ({inr(linkedTx.amount)} on {formatDate(linkedTx.date)})
+                </span>
+              </div>
+            ) : null}
+
+            {smartMatches.length > 0 ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
+                  Matching bank/cash debit found ({smartMatches.length})
+                </p>
+                <p className="mt-0.5 text-xs text-amber-800">
+                  Only exact-amount ({inr(expense.amount)}) unlinked debits near this date are shown to protect bank privacy.
+                </p>
+                <div className="mt-3 space-y-2">
+                  {smartMatches.map((tx) => {
+                    const txAcc = ws.accounts.find((a) => a.id === tx.accountId);
+                    return (
+                      <div
+                        key={tx.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 text-sm"
+                      >
+                        <div>
+                          <p className="font-semibold text-navy">{tx.description}</p>
+                          <p className="text-xs text-muted">
+                            {txAcc ? `${txAcc.institution} · ${txAcc.name}` : "Account"} · {formatDate(tx.date)}
+                            {tx.reference ? ` · Ref ${tx.reference}` : ""}
+                          </p>
+                        </div>
+                        {expense.status === "pending" && canApprove ? (
+                          <Button
+                            type="button"
+                            className="h-9 px-3 text-xs"
+                            onClick={() => setExpenseStatus(expense.id, "approved", { transactionId: tx.id })}
+                          >
+                            Approve &amp; link this debit
+                          </Button>
+                        ) : canWrite ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-9 px-3 text-xs"
+                            onClick={() => linkExpenseToTransaction(expense.id, tx.id)}
+                          >
+                            Link this debit
+                          </Button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            {expense.status === "pending" && canApprove ? (
+              <div className="flex flex-wrap items-end gap-3 border-t border-line/80 pt-4">
+                <div className="min-w-[240px] flex-1">
+                  <Field label="Pay / post from account">
+                    <Select
+                      value={defaultAccountId}
+                      onChange={setSelectedAccountId}
+                      options={ws.accounts.map((a) => ({
+                        value: a.id,
+                        label: `${a.name} · ${a.institution} (${inr(a.balance)})`,
+                      }))}
+                    />
+                  </Field>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button onClick={() => setExpenseStatus(expense.id, "approved", { accountId: defaultAccountId })}>
+                    Approve &amp; post debit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                    onClick={() => setExpenseStatus(expense.id, "rejected")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {expense.status === "pending" && !canApprove ? (
+              <p className="rounded-xl bg-mist/60 px-3.5 py-2.5 text-xs text-slate-600">
+                Awaiting approval from a finance manager, admin, or owner.
+              </p>
+            ) : null}
+          </Card>
         </div>
 
-        {linkedTx ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal/25 bg-teal/5 px-3.5 py-2.5 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-navy">
-              <Link2 className="h-3.5 w-3.5 text-teal" aria-hidden="true" />
-              Linked to ledger debit: {linkedTx.description} ({inr(linkedTx.amount)} on {formatDate(linkedTx.date)})
-            </span>
-          </div>
-        ) : null}
-
-        {smartMatches.length > 0 ? (
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-              Matching bank/cash debit found ({smartMatches.length})
-            </p>
-            <p className="mt-0.5 text-xs text-amber-800">
-              Only exact-amount ({inr(expense.amount)}) unlinked debits near this date are shown to protect bank privacy.
-            </p>
-            <div className="mt-3 space-y-2">
-              {smartMatches.map((tx) => {
-                const txAcc = ws.accounts.find((a) => a.id === tx.accountId);
-                return (
-                  <div
-                    key={tx.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2.5 text-sm"
-                  >
-                    <div>
-                      <p className="font-semibold text-navy">{tx.description}</p>
-                      <p className="text-xs text-muted">
-                        {txAcc ? `${txAcc.institution} · ${txAcc.name}` : "Account"} · {formatDate(tx.date)}
-                        {tx.reference ? ` · Ref ${tx.reference}` : ""}
-                      </p>
-                    </div>
-                    {expense.status === "pending" && canApprove ? (
-                      <Button
-                        type="button"
-                        className="h-9 px-3 text-xs"
-                        onClick={() => setExpenseStatus(expense.id, "approved", { transactionId: tx.id })}
-                      >
-                        Approve &amp; link this debit
-                      </Button>
-                    ) : canWrite ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-9 px-3 text-xs"
-                        onClick={() => linkExpenseToTransaction(expense.id, tx.id)}
-                      >
-                        Link this debit
-                      </Button>
-                    ) : null}
-                  </div>
-                );
-              })}
+        {/* Right sidebar column */}
+        <div className="space-y-5 lg:col-span-4">
+          {/* Receipt & Document Card */}
+          <Card className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Receipt</p>
+              <span className="rounded-md bg-mist px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                {fileExt}
+              </span>
             </div>
-          </div>
-        ) : null}
 
-        {expense.status === "pending" && canApprove ? (
-          <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
-            <div className="min-w-[220px] flex-1 max-w-xs">
-              <Field label="Pay / post from account">
-                <Select
-                  value={defaultAccountId}
-                  onChange={setSelectedAccountId}
-                  options={ws.accounts.map((a) => ({
-                    value: a.id,
-                    label: `${a.name} · ${a.institution} (${inr(a.balance)})`,
-                  }))}
+            {expense.receiptDataUrl && expense.receiptMime?.startsWith("image/") ? (
+              <button
+                type="button"
+                onClick={() => setReceiptPreviewOpen(true)}
+                className="group relative block w-full overflow-hidden rounded-xl border border-line bg-mist/40 p-2 text-left transition hover:border-teal/50"
+              >
+                <img
+                  src={expense.receiptDataUrl}
+                  alt={expense.receiptName}
+                  className="max-h-48 w-full rounded-lg object-contain transition group-hover:scale-[1.01]"
                 />
-              </Field>
+              </button>
+            ) : expense.receiptDataUrl ? (
+              <div className="overflow-hidden rounded-xl border border-line bg-mist/30">
+                <iframe
+                  src={expense.receiptDataUrl}
+                  title={expense.receiptName}
+                  className="h-44 w-full bg-white"
+                />
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 rounded-xl border border-line/80 bg-mist/40 px-3.5 py-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-teal ring-1 ring-line">
+                  <Paperclip className="h-4 w-4" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy">{expense.receiptName}</p>
+                  <p className="text-xs text-muted">Demo record · filename only</p>
+                </div>
+              </div>
+            )}
+
+            {expense.receiptDataUrl ? (
+              <div className="space-y-2">
+                <p className="truncate text-xs font-medium text-slate-600" title={expense.receiptName}>
+                  {expense.receiptName}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => setReceiptPreviewOpen(true)}
+                >
+                  Open full preview
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+
+          {/* Policy & Audit Summary Card */}
+          <Card className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Claim details</p>
+            <dl className="divide-y divide-line/80 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+                <dt className="text-muted">Category</dt>
+                <dd className="font-semibold text-navy">{expense.category}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Ledger impact</dt>
+                <dd className="font-semibold text-navy">{ledgerImpactLabel}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+                <dt className="text-muted">Editability</dt>
+                <dd className="font-semibold text-navy">
+                  {expense.status === "pending" ? "Editable" : "Locked"}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </div>
+      <Dialog
+        open={editOpen && expense.status === "pending"}
+        onClose={() => setEditOpen(false)}
+        title="Edit expense"
+        description="Pending claims can be edited until they are approved."
+        className="max-w-2xl"
+      >
+        <ExpenseForm
+          initial={{
+            merchant: expense.merchant,
+            category: expense.category,
+            amount: expense.amount,
+            date: expense.date,
+            note: expense.note,
+            receiptName: expense.receiptName,
+            receiptDataUrl: expense.receiptDataUrl,
+            receiptMime: expense.receiptMime,
+            paymentMethod: expense.paymentMethod,
+            accountId: expense.accountId,
+            reference: expense.reference,
+          }}
+          accounts={ws.accounts}
+          submitLabel="Save changes"
+          onCancel={() => setEditOpen(false)}
+          onSubmit={(values) => {
+            saveExpense({ id: expense.id, ...values });
+            setEditOpen(false);
+          }}
+        />
+      </Dialog>
+      {expense.receiptDataUrl ? (
+        <Dialog
+          open={receiptPreviewOpen}
+          onClose={() => setReceiptPreviewOpen(false)}
+          title={expense.receiptName}
+          description="Local demo receipt preview"
+          className="max-w-3xl"
+        >
+          {expense.receiptMime?.startsWith("image/") ? (
+            <div className="flex justify-center rounded-xl border border-line bg-mist/40 p-3">
+              <img
+                src={expense.receiptDataUrl}
+                alt={expense.receiptName}
+                className="max-h-[70vh] w-auto rounded-lg object-contain"
+              />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setExpenseStatus(expense.id, "approved", { accountId: defaultAccountId })}>
-                Approve &amp; post debit
-              </Button>
-              <Button variant="outline" onClick={() => setExpenseStatus(expense.id, "rejected")}>
-                Reject
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        {expense.status === "pending" && !canApprove ? (
-          <p className="mt-3 text-sm text-slate-500">Awaiting approval from a finance manager, admin, or owner.</p>
-        ) : null}
-      </Card>
+          ) : (
+            <iframe
+              src={expense.receiptDataUrl}
+              title={expense.receiptName}
+              className="h-[70vh] w-full rounded-xl border border-line bg-white"
+            />
+          )}
+        </Dialog>
+      ) : null}
     </Page>
   );
 }

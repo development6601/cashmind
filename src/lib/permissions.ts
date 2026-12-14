@@ -11,7 +11,7 @@ export const ROLE_RANK: Record<string, number> = {
 };
 
 const ROLE_PERMISSIONS: Record<string, Permission[]> = {
-  Viewer: ["dashboard", "finance.read", "billing.read", "reports", "self"],
+  Viewer: ["dashboard", "finance.read", "billing.read", "reports", "support", "self"],
   Accountant: [
     "dashboard",
     "finance.read",
@@ -20,6 +20,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "billing.write",
     "reports",
     "ai",
+    "support",
     "self",
   ],
   "Finance Manager": [
@@ -32,6 +33,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "reports",
     "audit",
     "ai",
+    "support",
     "self",
   ],
   Admin: [
@@ -47,6 +49,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "team",
     "roles",
     "org",
+    "support",
     "self",
   ],
 };
@@ -65,6 +68,7 @@ export const PERMISSION_ROWS: { id: Permission; label: string }[] = [
   { id: "roles", label: "Roles" },
   { id: "org", label: "Company settings" },
   { id: "subscription", label: "Subscription" },
+  { id: "support", label: "Support tickets" },
 ];
 
 export function can(

@@ -17,6 +17,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   Link2,
   Mail,
@@ -98,6 +100,16 @@ export function LandingExperience({
   const trackRef = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
+
+  function scrollFlowCards(direction: -1 | 1) {
+    const track = trackRef.current;
+    if (!track) return;
+    const card = track.querySelector<HTMLElement>("article.flow-card");
+    const styles = window.getComputedStyle(track);
+    const gap = Number.parseFloat(styles.columnGap || styles.gap || "16") || 16;
+    const step = (card?.offsetWidth ?? Math.round(track.clientWidth * 0.82)) + gap;
+    track.scrollBy({ left: direction * step, behavior: "smooth" });
+  }
 
   const onHeroSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -319,7 +331,7 @@ export function LandingExperience({
 
               <form
                 onSubmit={onHeroSubmit}
-                className="hero-reveal mt-8 flex w-full max-w-xl flex-col gap-2.5 sm:mt-10 sm:flex-row sm:items-center"
+                className="hero-reveal mt-8 flex w-full max-w-xl flex-col gap-3 sm:mt-10 sm:flex-row sm:items-stretch"
               >
                 <label className="sr-only" htmlFor="hero-email">
                   Work email
@@ -332,12 +344,12 @@ export function LandingExperience({
                   placeholder="Enter your work email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="box-border h-14 min-w-0 flex-1 rounded-2xl border border-white/15 bg-white/95 px-5 text-[15px] leading-none text-navy placeholder:text-slate-400 outline-none ring-teal/30 transition focus:ring-4 max-sm:h-16 max-sm:px-6"
+                  className="box-border h-12 w-full min-w-0 rounded-2xl border border-white/15 bg-white px-4 text-[15px] leading-normal text-navy placeholder:text-slate-400 outline-none ring-teal/30 transition focus:ring-4 sm:h-14 sm:min-w-0 sm:flex-1 sm:px-5"
                 />
                 <button
                   type="submit"
                   disabled={sending}
-                  className="box-border inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-2xl bg-teal px-6 text-[15px] font-semibold leading-none text-white transition hover:bg-teal-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal/35 disabled:cursor-not-allowed disabled:opacity-70 max-sm:h-16"
+                  className="box-border inline-flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-teal px-6 text-[15px] font-semibold leading-normal text-white transition hover:bg-teal-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal/35 disabled:cursor-not-allowed disabled:opacity-70 sm:h-14 sm:w-auto"
                 >
                   {sending ? "Sending…" : "Get started"}
                   {!sending ? <ArrowRight className="h-4 w-4" aria-hidden /> : null}
@@ -514,14 +526,14 @@ export function LandingExperience({
                   Invoice to paid — without the chase.
                 </h2>
                 <p className="mt-3 max-w-md text-sm leading-relaxed text-white/60">
-                  Swipe through the path finance actually runs: issue, pay link, remind, confirm, sync.
+                  Swipe or use the arrows: issue, pay link, remind, confirm, sync.
                 </p>
               </div>
             </div>
 
             <div
               ref={trackRef}
-              className="relative flex w-max items-stretch gap-4 px-5 pb-16 pt-6 sm:gap-6 sm:px-8 sm:pb-20 max-[899px]:w-full max-[899px]:snap-x max-[899px]:snap-mandatory max-[899px]:overflow-x-auto max-[899px]:scroll-px-5 max-[899px]:[-ms-overflow-style:none] max-[899px]:[scrollbar-width:none] max-[899px]:[&::-webkit-scrollbar]:hidden min-[900px]:h-[100svh] min-[900px]:items-center min-[900px]:gap-8 min-[900px]:overflow-visible min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-0 min-[900px]:pl-[max(4rem,calc((100vw-80rem)/2))] min-[900px]:pr-[5%] xl:gap-10 xl:pl-[max(5rem,calc((100vw-80rem)/2))]"
+              className="relative flex w-max items-stretch gap-4 px-5 pb-6 pt-6 sm:gap-6 sm:px-8 sm:pb-8 max-[899px]:w-full max-[899px]:snap-x max-[899px]:snap-mandatory max-[899px]:overflow-x-auto max-[899px]:scroll-px-5 max-[899px]:[-ms-overflow-style:none] max-[899px]:[scrollbar-width:none] max-[899px]:[&::-webkit-scrollbar]:hidden min-[900px]:h-[100svh] min-[900px]:items-center min-[900px]:gap-8 min-[900px]:overflow-visible min-[900px]:px-0 min-[900px]:pb-0 min-[900px]:pt-0 min-[900px]:pl-[max(4rem,calc((100vw-80rem)/2))] min-[900px]:pr-[5%] xl:gap-10 xl:pl-[max(5rem,calc((100vw-80rem)/2))]"
             >
               <div className="flow-card hidden w-[min(28vw,340px)] shrink-0 text-white min-[900px]:block xl:w-[min(30vw,380px)]">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-teal-soft">
@@ -563,6 +575,25 @@ export function LandingExperience({
                 </article>
               ))}
 
+            </div>
+
+            <div className="relative flex items-center justify-center gap-3 px-5 pb-14 min-[900px]:hidden sm:px-8 sm:pb-16">
+              <button
+                type="button"
+                onClick={() => scrollFlowCards(-1)}
+                aria-label="Previous collection step"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition hover:border-teal-soft/50 hover:bg-white/10 active:scale-95"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollFlowCards(1)}
+                aria-label="Next collection step"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition hover:border-teal-soft/50 hover:bg-white/10 active:scale-95"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden />
+              </button>
             </div>
           </div>
         </section>
@@ -808,19 +839,25 @@ export function LandingExperience({
               </p>
               <form
                 onSubmit={onHeroSubmit}
-                className="mt-6 flex max-w-sm flex-col gap-2 sm:flex-row"
+                className="mt-6 flex w-full max-w-sm flex-col gap-2.5 sm:flex-row sm:items-stretch"
               >
+                <label className="sr-only" htmlFor="footer-email">
+                  Work email
+                </label>
                 <input
+                  id="footer-email"
                   type="email"
+                  name="email"
+                  autoComplete="email"
                   placeholder="Work email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-11 min-w-0 flex-1 rounded-xl border border-white/12 bg-white/5 px-3.5 text-sm text-white placeholder:text-white/35 outline-none focus:border-teal/50"
+                  className="box-border h-12 w-full min-w-0 rounded-xl border border-white/12 bg-white/5 px-4 text-sm leading-normal text-white placeholder:text-white/40 outline-none transition focus:border-teal/50 focus:ring-4 focus:ring-teal/20 sm:min-w-0 sm:flex-1"
                 />
                 <button
                   type="submit"
                   disabled={sending}
-                  className="h-11 shrink-0 rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal-deep disabled:cursor-not-allowed disabled:opacity-70"
+                  className="box-border inline-flex h-12 w-full shrink-0 items-center justify-center rounded-xl bg-teal px-5 text-sm font-semibold leading-normal text-white transition hover:bg-teal-deep disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
                 >
                   {sending ? "Sending…" : "Join"}
                 </button>

@@ -163,21 +163,32 @@ export function archiveAccount(id: string) {
   });
 }
 
-export function syncAccount(id: string) {
+export function syncAccount(id: string): number {
   const current = allow("finance.write");
-  if (!current) return;
+  if (!current) return 0;
+  let delta = 0;
   updateDemo((draft) => {
     const row = draft.accounts.find((item) => item.id === id && item.organizationId === current.organizationId);
     if (!row || row.status === "archived") return;
+    const roll = Math.random();
+    if (roll < 0.4) {
+      delta = Math.round((150 + Math.random() * 3850) / 50) * 50;
+      row.balance = Math.max(0, row.balance + delta);
+    } else if (roll < 0.7 && row.balance > 0) {
+      const raw = Math.round((100 + Math.random() * 2400) / 50) * 50;
+      delta = -Math.min(row.balance, raw);
+      row.balance = Math.max(0, row.balance + delta);
+    }
     row.lastSyncedAt = new Date().toISOString();
     audit(draft, {
       scope: "organization",
       organizationId: current.organizationId,
       actor: current.name,
       action: "Account synced",
-      detail: `${row.name} · simulated bank feed`,
+      detail: `${row.name} · simulated bank feed${delta !== 0 ? ` (${delta > 0 ? "+" : ""}${delta})` : ""}`,
     });
   });
+  return delta;
 }
 
 export function saveTransaction(input: {
@@ -294,6 +305,8 @@ export function saveExpense(input: {
   date: string;
   note: string;
   receiptName?: string;
+  receiptDataUrl?: string;
+  receiptMime?: string;
   paymentMethod?: "bank" | "cash" | "reimburse";
   accountId?: string;
   reference?: string;
@@ -333,6 +346,8 @@ export function saveExpense(input: {
       row.date = date;
       row.note = note;
       row.receiptName = receiptName;
+      if (input.receiptDataUrl !== undefined) row.receiptDataUrl = input.receiptDataUrl;
+      if (input.receiptMime !== undefined) row.receiptMime = input.receiptMime;
       row.paymentMethod = paymentMethod;
       row.accountId = accountId;
       row.reference = reference;
@@ -358,6 +373,8 @@ export function saveExpense(input: {
       status: "pending",
       note,
       receiptName,
+      receiptDataUrl: input.receiptDataUrl,
+      receiptMime: input.receiptMime,
       paymentMethod,
       accountId,
       reference,
@@ -1628,6 +1645,67 @@ export function setTenantPlan(organizationId: string, planName: string) {
       actor: current.name,
       action: "Plan changed",
       detail: `${org.name} → ${planName}`,
+    });
+  });
+}
+
+export function createSupportTicket(input: {
+  subject: string;
+  priority: string;
+  message: string;
+}) {
+  const current = allow("support");
+  const subject = input.subject.trim();
+  const message = input.message.trim();
+  if (!current || !subject || !message) return null;
+  const id = uid("tkt");
+  const now = new Date().toISOString();
+  updateDemo((draft) => {
+    draft.tickets.unshift({
+      id,
+      organizationId: current.organizationId,
+      subject,
+      status: "open",
+      priority: input.priority || "Medium",
+      requester: current.name,
+      createdAt: now,
+      messages: [
+        {
+          id: uid("tm"),
+          author: current.name,
+          body: message,
+          at: now,
+          staff: false,
+        },
+      ],
+    });
+    audit(draft, {
+      scope: "organization",
+      organizationId: current.organizationId,
+      actor: current.name,
+      action: "Support ticket opened",
+      detail: subject,
+    });
+  });
+  return id;
+}
+
+export function replySupportTicket(id: string, body: string) {
+  const current = allow("support");
+  const trimmed = body.trim();
+  if (!current || !trimmed) return;
+  updateDemo((draft) => {
+    const ticket = draft.tickets.find(
+      (item) => item.id === id && item.organizationId === current.organizationId,
+    );
+    if (!ticket || ticket.status === "closed") return;
+    ticket.status = "open";
+    ticket.messages.push({
+      id: uid("tm"),
+      author: current.name,
+      body: trimmed,
+      at: new Date().toISOString(),
+      staff: false,
     });
   });
 }

@@ -1,8 +1,5 @@
-import type { Metadata } from "next";
-import { HealthPage } from "@/components/pages/overview";
-
-export const metadata: Metadata = { title: "Financial health" };
+import { redirect } from "next/navigation";
 
 export default function Page() {
-  return <HealthPage />;
+  redirect("/app");
 }

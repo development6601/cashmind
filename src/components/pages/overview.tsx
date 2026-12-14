@@ -38,6 +38,7 @@ export function DashboardPage() {
     .filter((account) => account.kind === "cash")
     .reduce((sum, account) => sum + account.balance, 0);
   const bankTotal = ws.metrics.cash - cashInHand;
+  const runway = ws.metrics.runwayMonths === null ? "—" : `${ws.metrics.runwayMonths.toFixed(1)} months`;
 
   return (
     <Page
@@ -62,17 +63,36 @@ export function DashboardPage() {
             <Bars rows={flow.map((row) => ({ label: row.label, primary: row.income, secondary: row.expense }))} primaryLabel="In" secondaryLabel="Out" />
           </div>
         </Card>
-        <Card>
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-navy">Health</h2>
-            <Link href="/app/health" className="text-sm font-semibold text-teal">Open</Link>
+        <Card className="flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-navy">Financial health</h2>
+            <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+              {formatDate(getDemoToday())}
+            </span>
           </div>
-          <div className="mt-3">
+          <div className="flex justify-center py-1">
             <ScoreRing score={ws.metrics.healthScore} label={ws.metrics.healthLabel} />
           </div>
-          <ul className="mt-2 space-y-2 text-sm text-slate-600">
-            {ws.metrics.warnings.slice(0, 3).map((warning) => (
-              <li key={warning}>{warning}</li>
+          <div className="grid grid-cols-2 gap-2.5 border-y border-line/80 py-3">
+            <div className="rounded-xl bg-mist/70 px-3 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Runway</p>
+              <p className="mt-1 font-display text-sm font-bold text-navy tabular-nums">{runway}</p>
+            </div>
+            <div className="rounded-xl bg-mist/70 px-3 py-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                {monthShortLabel(getPriorMonth())} burn
+              </p>
+              <p className="mt-1 font-display text-sm font-bold text-navy tabular-nums">{inr(ws.metrics.burn)}</p>
+            </div>
+          </div>
+          <ul className="space-y-1.5 text-xs text-slate-600">
+            {(ws.metrics.warnings.length
+              ? ws.metrics.warnings.slice(0, 3)
+              : ["Nothing urgent. The books look steady."]
+            ).map((warning) => (
+              <li key={warning} className="rounded-lg bg-mist/60 px-2.5 py-1.5 leading-relaxed">
+                {warning}
+              </li>
             ))}
           </ul>
         </Card>
@@ -184,10 +204,20 @@ export function HealthPage() {
       title="Financial health"
       description="Score, runway, and the warnings that move when invoices get paid."
     >
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card className="flex flex-col items-start">
-          <ScoreRing score={ws.metrics.healthScore} label={ws.metrics.healthLabel} />
-          <p className="text-sm text-slate-600">As of {formatDate(getDemoToday())}. Paying an overdue invoice lifts this score.</p>
+      <div className="grid gap-4 lg:grid-cols-[296px_1fr]">
+        <Card className="flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Health score</p>
+            <span className="rounded-md bg-mist px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+              {formatDate(getDemoToday())}
+            </span>
+          </div>
+          <div className="flex justify-center py-1">
+            <ScoreRing score={ws.metrics.healthScore} label={ws.metrics.healthLabel} />
+          </div>
+          <p className="border-t border-line/80 pt-3 text-xs leading-relaxed text-slate-500">
+            Paying an overdue invoice lifts this score.
+          </p>
         </Card>
         <div className="grid gap-3 sm:grid-cols-2">
           <Stat label="Cash" value={inr(ws.metrics.cash)} />

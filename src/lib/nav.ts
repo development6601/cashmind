@@ -17,7 +17,6 @@ export const workspaceNav: NavSection[] = [
     title: "Overview",
     items: [
       { href: "/app", label: "Dashboard", icon: "dashboard", permission: "dashboard" },
-      { href: "/app/health", label: "Financial health", icon: "health", permission: "dashboard" },
     ],
   },
   {
@@ -69,6 +68,7 @@ export const workspaceNav: NavSection[] = [
       { href: "/app/team", label: "Team", icon: "team", permission: "team" },
       { href: "/app/roles", label: "Roles", icon: "shield", permission: "roles" },
       { href: "/app/announcements", label: "Announcements", icon: "megaphone", permission: "self" },
+      { href: "/app/support", label: "Support tickets", icon: "mail", permission: "support" },
       { href: "/app/notifications", label: "Notifications", icon: "bell", permission: "self" },
       { href: "/app/notifications/preferences", label: "Notification settings", icon: "sliders", permission: "self" },
       { href: "/app/settings", label: "Company settings", icon: "building", permission: "org" },

@@ -14,6 +14,7 @@ export type Permission =
   | "roles"
   | "org"
   | "subscription"
+  | "support"
   | "self"
   | "platform";
 
@@ -91,6 +92,8 @@ export interface Expense {
   status: string;
   note: string;
   receiptName: string;
+  receiptDataUrl?: string;
+  receiptMime?: string;
   archived?: boolean;
   paymentMethod?: "bank" | "cash" | "reimburse";
   accountId?: string;

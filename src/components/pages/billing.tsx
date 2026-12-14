@@ -32,9 +32,10 @@ import { usePageReady } from "@/lib/use-page-ready";
 import { useWorkspace } from "@/lib/use-workspace";
 import { type FieldErrors, validateInvoiceForm } from "@/lib/validation";
 import type { Client, InvoiceLine } from "@/types/demo";
+import { CheckCircle2, Phone, PhoneCall, PhoneMissed, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 function PartialPaymentForm({
   amount,
@@ -226,11 +227,17 @@ export function ClientDetailPage() {
   if (!client) return <Page title="Client not found"><BackLink href="/app/clients">All clients</BackLink></Page>;
   const invoices = ws.invoices.filter((invoice) => invoice.clientId === client.id);
   const payments = ws.payments.filter((payment) => invoices.some((invoice) => invoice.id === payment.invoiceId));
+  const outstanding = clientBalance(ws.invoices, client.id);
+  const totalBilled = invoices
+    .filter((invoice) => invoice.status !== "void" && invoice.status !== "draft")
+    .reduce((sum, invoice) => sum + invoiceTotals(invoice).total, 0);
+  const totalCollected = payments.reduce((sum, payment) => sum + payment.amount, 0);
+
   return (
     <Page
       eyebrow={client.city || "Client"}
       title={client.name}
-      description={`${client.email || "No email"} · ${client.phone || "No phone"} · ${client.paymentTerms || "Net 15"}${client.gstin ? ` · GSTIN ${client.gstin}` : ""}`}
+      description={`${client.paymentTerms || "Net 15"}${client.gstin ? ` · GSTIN ${client.gstin}` : ""}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {ws.allow("billing.write") ? (
@@ -242,25 +249,193 @@ export function ClientDetailPage() {
         </div>
       }
     >
-      <Stat label="Outstanding" value={inr(clientBalance(ws.invoices, client.id))} />
-      <Card>
-        <h2 className="font-display text-lg font-bold text-navy">Invoices</h2>
-        <ul className="mt-3 divide-y divide-line">
-          {invoices.map((invoice) => (
-            <li key={invoice.id} className="flex items-center justify-between py-2 text-sm">
-              <Link href={`/app/invoices/${invoice.id}`} className="font-semibold text-navy hover:text-teal">{invoice.number}</Link>
-              <StatusBadge value={invoice.status} />
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <Card>
-        <h2 className="font-display text-lg font-bold text-navy">Payments</h2>
-        {payments.length ? payments.map((payment) => (
-          <p key={payment.id} className="mt-2 text-sm text-slate-600">{formatDate(payment.date)} · {payment.method} · {inr(payment.amount)}</p>
-        )) : <p className="mt-2 text-sm text-slate-500">No payments yet.</p>}
-      </Card>
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} title="Edit client" description="Update contact details for this client.">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Outstanding"
+          value={inr(outstanding)}
+          hint={outstanding > 0 ? "Open balance awaiting payment" : "All settled"}
+          tone={outstanding > 0 ? "bad" : "good"}
+        />
+        <Stat
+          label="Total collected"
+          value={inr(totalCollected)}
+          hint={`${payments.length} ${payments.length === 1 ? "payment" : "payments"} recorded`}
+          tone="good"
+        />
+        <Stat
+          label="Total billed"
+          value={inr(totalBilled)}
+          hint={`${invoices.length} ${invoices.length === 1 ? "invoice" : "invoices"}`}
+        />
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left main column */}
+        <div className="space-y-5 lg:col-span-8">
+          {/* Invoices Card */}
+          <Card className="overflow-hidden p-0">
+            <div className="flex items-center justify-between gap-3 border-b border-line/80 px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="font-display text-base font-bold text-navy">Invoices</h2>
+                <p className="mt-0.5 text-xs text-muted">All invoices issued to {client.name}.</p>
+              </div>
+              <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold text-navy tabular-nums">
+                {invoices.length}
+              </span>
+            </div>
+            {invoices.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line/80 bg-mist/40 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                      <th className="px-5 py-3 sm:px-6">Invoice</th>
+                      <th className="px-4 py-3">Due date</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-5 py-3 text-right sm:px-6">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/70">
+                    {invoices.map((invoice) => {
+                      const totals = invoiceTotals(invoice);
+                      return (
+                        <tr key={invoice.id} className="transition hover:bg-mist/30">
+                          <td className="px-5 py-3.5 sm:px-6">
+                            <Link
+                              href={`/app/invoices/${invoice.id}`}
+                              className="font-semibold text-navy transition hover:text-teal"
+                            >
+                              {invoice.number}
+                            </Link>
+                            <p className="mt-0.5 text-xs text-muted">Issued {formatDate(invoice.issueDate)}</p>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
+                            {formatDate(invoice.dueDate)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums">
+                            <p className="font-semibold text-navy">{inr(totals.total)}</p>
+                            {totals.balance > 0 && totals.balance < totals.total ? (
+                              <p className="text-[11px] text-amber-700">Bal {inr(totals.balance)}</p>
+                            ) : null}
+                          </td>
+                          <td className="px-5 py-3.5 text-right sm:px-6">
+                            <StatusBadge value={invoice.status} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-5 py-8 text-center text-sm text-muted">No invoices for this client yet.</p>
+            )}
+          </Card>
+
+          {/* Payments Card */}
+          <Card className="overflow-hidden p-0">
+            <div className="flex items-center justify-between gap-3 border-b border-line/80 px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="font-display text-base font-bold text-navy">Payment history</h2>
+                <p className="mt-0.5 text-xs text-muted">Recorded collections across all invoices.</p>
+              </div>
+              <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold text-navy tabular-nums">
+                {payments.length}
+              </span>
+            </div>
+            {payments.length ? (
+              <ul className="divide-y divide-line/70">
+                {payments.map((payment) => {
+                  const inv = invoices.find((item) => item.id === payment.invoiceId);
+                  return (
+                    <li
+                      key={payment.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm transition hover:bg-mist/30 sm:px-6"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-navy">{payment.method}</span>
+                          {inv ? (
+                            <Link
+                              href={`/app/invoices/${inv.id}`}
+                              className="rounded-md bg-mist px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600 transition hover:text-teal"
+                            >
+                              {inv.number}
+                            </Link>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted tabular-nums">{formatDate(payment.date)}</p>
+                      </div>
+                      <span className="font-display text-sm font-bold text-teal tabular-nums">
+                        +{inr(payment.amount)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="px-5 py-8 text-center text-sm text-muted">No payments recorded yet.</p>
+            )}
+          </Card>
+        </div>
+
+        {/* Right sidebar column */}
+        <div className="space-y-5 lg:col-span-4">
+          <Card className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Client details</p>
+            <dl className="divide-y divide-line/80 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+                <dt className="text-muted">Email</dt>
+                <dd className="truncate font-medium text-navy">{client.email || "—"}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Phone</dt>
+                <dd className="font-medium text-navy tabular-nums">{client.phone || "—"}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Terms</dt>
+                <dd className="font-semibold text-navy">{client.paymentTerms || "Net 15"}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">GSTIN</dt>
+                <dd className="font-mono font-medium text-navy">{client.gstin || "—"}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">City</dt>
+                <dd className="font-medium text-navy">{client.city || "—"}</dd>
+              </div>
+              {client.address ? (
+                <div className="py-2.5 last:pb-0">
+                  <dt className="text-muted">Address</dt>
+                  <dd className="mt-1 leading-relaxed text-navy">{client.address}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </Card>
+
+          {ws.allow("billing.write") ? (
+            <Card className="space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Quick actions</p>
+              <Link
+                href="/app/invoices/new"
+                className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-teal px-4 text-sm font-semibold text-white transition hover:bg-teal/90"
+              >
+                New invoice
+              </Link>
+              <Button type="button" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
+                Edit client details
+              </Button>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+
+      <Dialog
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Edit client"
+        description="Update contact details for this client."
+        className="max-w-2xl"
+      >
         <ClientForm
           key={client.id}
           initial={{
@@ -391,7 +566,7 @@ export function InvoiceFormPage() {
   }
 
   return (
-    <Page eyebrow="Billing" title={existing ? `Edit ${existing.number}` : "New invoice"} actions={<BackLink href="/app/invoices">All invoices</BackLink>}>
+    <Page eyebrow="Billing" title={existing ? `Edit ${existing.number}` : "New invoice"}>
       <FormSection
         title="Invoice details"
         description="Tax applies after line discount. Only drafts remain editable."
@@ -488,7 +663,32 @@ export function InvoiceDetailPage() {
   const [partialAmount, setPartialAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("UPI");
   const [paymentAccountId, setPaymentAccountId] = useState("");
+  const [callState, setCallState] = useState<"idle" | "ringing" | "talking">("idle");
+  const [callElapsedSec, setCallElapsedSec] = useState(0);
+  const callTimersRef = useRef<number[]>([]);
+  const [callLogs, setCallLogs] = useState<
+    { id: string; outcome: "answered" | "missed"; duration?: string; note: string; at: string }[]
+  >([]);
+  const MAX_AI_CALLS = 3;
   const ready = usePageReady(2000, `${params.id}-${ws.orgId}`);
+
+  useEffect(() => {
+    return () => {
+      callTimersRef.current.forEach((id) => window.clearTimeout(id));
+      callTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    if (callState === "idle") {
+      setCallElapsedSec(0);
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      setCallElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [callState]);
   if (!ready) return <PageLoadingSkeleton title="Invoice" variant="detail" />;
   if (!ws.org) return null;
   if (!invoice) return <Page title="Invoice not found"><BackLink href="/app/invoices">All invoices</BackLink></Page>;
@@ -500,71 +700,242 @@ export function InvoiceDetailPage() {
     ws.accounts[0]?.id ||
     "";
   const totals = invoiceTotals(invoice);
+  const paidAmount = Math.max(0, totals.total - totals.balance);
+  const collectedPct = totals.total > 0 ? Math.min(100, Math.round((paidAmount / totals.total) * 100)) : 0;
+  const taxPct = Math.round(invoice.taxRate > 1 ? invoice.taxRate : invoice.taxRate * 100);
+  const client = ws.clients.find((item) => item.id === invoice.clientId);
+  const clientLabel = client?.name ?? clientName(ws.clients, invoice.clientId);
+  const clientPhone = client?.phone || "+91 98101 10000";
+  const canCallClient =
+    ws.allow("billing.write") &&
+    invoice.status !== "paid" &&
+    invoice.status !== "draft" &&
+    invoice.status !== "void" &&
+    totals.balance > 0;
+  const callsRemaining = Math.max(0, MAX_AI_CALLS - callLogs.length);
   const link = `${typeof window !== "undefined" ? window.location.origin : ""}/pay/${invoice.id}`;
+
+  function formatCallTimer(totalSec: number) {
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const secs = String(totalSec % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
+  function cancelAiCollectionCall() {
+    callTimersRef.current.forEach((id) => window.clearTimeout(id));
+    callTimersRef.current = [];
+    setCallState("idle");
+    setCallElapsedSec(0);
+  }
+
+  function startAiCollectionCall() {
+    if (!invoice || callState !== "idle" || callsRemaining <= 0) return;
+    cancelAiCollectionCall();
+    const invoiceNumber = invoice.number;
+    setCallElapsedSec(0);
+    setCallState("ringing");
+    const answered = Math.random() < 0.65;
+
+    if (answered) {
+      const ringMs = Math.floor(4000 + Math.random() * 3000); // 4–7s ringing before pickup
+      const talkSec = 55 + Math.floor(Math.random() * 6); // 55–60s live AI conversation
+      const t1 = window.setTimeout(() => {
+        setCallElapsedSec(0);
+        setCallState("talking");
+        const t2 = window.setTimeout(() => {
+          const notes = [
+            `Client confirmed ${invoiceNumber} (${inr(totals.balance)}) is approved by accounts and will be settled via NEFT within 48 hours.`,
+            `Client acknowledged the overdue balance of ${inr(totals.balance)} and requested the payment link on email to clear it by Friday.`,
+            `Spoke with finance desk at ${clientLabel}; they confirmed payout is queued in this week's settlement batch.`,
+          ];
+          const pickedNote = notes[callLogs.length % notes.length];
+          const timeLabel = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+          setCallLogs((prev) => [
+            {
+              id: `call_${Date.now()}`,
+              outcome: "answered",
+              duration: formatCallTimer(talkSec),
+              note: pickedNote,
+              at: timeLabel,
+            },
+            ...prev,
+          ]);
+          setCallState("idle");
+        }, talkSec * 1000);
+        callTimersRef.current.push(t2);
+      }, ringMs);
+      callTimersRef.current.push(t1);
+    } else {
+      const missedRingMs = Math.floor(12000 + Math.random() * 3000); // 12–15s ringing before no-answer
+      const t1 = window.setTimeout(() => {
+        const timeLabel = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+        setCallLogs((prev) => [
+          {
+            id: `call_${Date.now()}`,
+            outcome: "missed",
+            note: `No answer from ${clientLabel} (${clientPhone}). You can retry the AI call or send an email reminder.`,
+            at: timeLabel,
+          },
+          ...prev,
+        ]);
+        setCallState("idle");
+      }, missedRingMs);
+      callTimersRef.current.push(t1);
+    }
+  }
+
   return (
     <Page
-      eyebrow={clientName(ws.clients, invoice.clientId)}
+      eyebrow={clientLabel}
       title={invoice.number}
-      description={invoice.notes}
-      actions={<BackLink href="/app/invoices">All invoices</BackLink>}
+      description={invoice.notes || `Issued ${formatDate(invoice.issueDate)} · Due ${formatDate(invoice.dueDate)}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge value={invoice.status} />
-        <span className="text-sm text-slate-500">
-          Issued {formatDate(invoice.issueDate)} · Due {formatDate(invoice.dueDate)}
-          {invoice.poNumber ? ` · PO ${invoice.poNumber}` : ""} · Reminders {invoice.remindersSent}
-        </span>
-      </div>
-      <DataTable
-        columns={[
-          { header: "Description" },
-          { header: "Qty × rate", className: "text-right", icon: false },
-          { header: "Amount", className: "text-right" },
-        ]}
-        rows={invoice.lines.map((line) => [
-          line.description,
-          <span className="block text-right tabular-nums">{line.quantity} × {inr(line.rate)}</span>,
-          <span className="block text-right font-semibold tabular-nums">{inr(lineAmount(line))}</span>,
-        ])}
-        empty="No line items."
-        pageSize={100}
-      />
-      <Card className="space-y-1 text-sm text-slate-600">
-        <p className="flex justify-between"><span>Subtotal</span><span>{inr(totals.subtotal)}</span></p>
-        {(invoice.discount ?? 0) > 0 ? <p className="flex justify-between"><span>Discount</span><span>−{inr(invoice.discount ?? 0)}</span></p> : null}
-        <p className="flex justify-between">
-          <span>Tax {Math.round((invoice.taxRate > 1 ? invoice.taxRate : invoice.taxRate * 100))}%</span>
-          <span>{inr(totals.tax)}</span>
-        </p>
-        <p className="flex justify-between font-semibold text-navy"><span>Total</span><span>{inr(totals.total)}</span></p>
-        <p className="flex justify-between"><span>Balance</span><span>{inr(totals.balance)}</span></p>
-      </Card>
-      {ws.allow("billing.write") ? (
-        <>
-          <div className="flex flex-wrap gap-2">
-            {invoice.status === "draft" ? <Button onClick={() => markInvoiceSent(invoice.id)}>Mark sent</Button> : null}
-            {invoice.status === "draft" ? <Link href={`/app/invoices/${invoice.id}/edit`} className="inline-flex h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold text-navy">Edit</Link> : null}
-            {invoice.status !== "paid" && invoice.status !== "draft" && invoice.status !== "void" ? (
-              <Button variant="outline" onClick={() => sendReminder(invoice.id)}>Send reminder</Button>
-            ) : null}
-            {invoice.status !== "paid" && invoice.status !== "void" && invoice.status !== "draft" ? (
-              <Button variant="outline" onClick={() => voidInvoice(invoice.id)}>Void invoice</Button>
-            ) : null}
-            <Button
-              variant="secondary"
-              onClick={async () => {
-                createPaymentLink(invoice.id);
-                await navigator.clipboard.writeText(link);
-                setCopied(true);
-              }}
-            >
-              {copied ? "Link copied" : "Copy pay link"}
-            </Button>
-            <Link href={`/pay/${invoice.id}`} className="inline-flex h-11 items-center text-sm font-semibold text-teal">Open pay page</Link>
-          </div>
-          {invoice.status !== "paid" && invoice.status !== "draft" && invoice.status !== "void" && totals.balance > 0 ? (
-            <Card>
-              <p className="text-sm font-semibold text-navy">Record partial payment</p>
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left main column */}
+        <div className="space-y-5 lg:col-span-8">
+          {/* Unified Invoice Sheet */}
+          <Card className="overflow-hidden p-0">
+            <div className="border-b border-line/80 bg-[linear-gradient(180deg,#f8fbfc_0%,#ffffff_100%)] px-5 py-5 sm:px-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    {totals.balance > 0 ? "Balance due" : "Total invoiced"}
+                  </p>
+                  <p className="mt-1 font-display text-3xl font-bold tracking-tight text-navy tabular-nums sm:text-4xl">
+                    {inr(totals.balance > 0 ? totals.balance : totals.total)}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1.5">
+                  <StatusBadge value={invoice.status} />
+                  <span className="text-xs text-muted tabular-nums">
+                    Total {inr(totals.total)}
+                  </span>
+                </div>
+              </div>
+
+              {totals.total > 0 && invoice.status !== "draft" && invoice.status !== "void" ? (
+                <div className="mt-4">
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span>
+                      Collected <span className="font-semibold text-navy tabular-nums">{inr(paidAmount)}</span> of{" "}
+                      <span className="tabular-nums">{inr(totals.total)}</span>
+                    </span>
+                    <span className="font-semibold text-navy tabular-nums">{collectedPct}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-mist">
+                    <div
+                      className="h-full rounded-full bg-teal transition-all duration-500"
+                      style={{ width: `${collectedPct}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Metadata strip */}
+            <div className="grid grid-cols-2 gap-3 border-b border-line/80 px-5 py-4 sm:grid-cols-4 sm:px-6">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Issued</p>
+                <p className="mt-1 text-xs font-semibold text-navy tabular-nums">{formatDate(invoice.issueDate)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Due date</p>
+                <p className="mt-1 text-xs font-semibold text-navy tabular-nums">{formatDate(invoice.dueDate)}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">Reminders</p>
+                <p className="mt-1 text-xs font-semibold text-navy tabular-nums">{invoice.remindersSent}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">PO number</p>
+                <p className="mt-1 truncate font-mono text-xs font-semibold text-navy">
+                  {invoice.poNumber || "—"}
+                </p>
+              </div>
+            </div>
+
+            {/* Line items */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line/80 bg-mist/40 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    <th className="px-5 py-3 sm:px-6">Description</th>
+                    <th className="px-4 py-3 text-right">Qty × rate</th>
+                    <th className="px-5 py-3 text-right sm:px-6">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/70">
+                  {invoice.lines.length ? (
+                    invoice.lines.map((line, index) => (
+                      <tr key={`${line.description}-${index}`} className="transition hover:bg-mist/30">
+                        <td className="px-5 py-3.5 font-medium text-navy sm:px-6">{line.description}</td>
+                        <td className="px-4 py-3.5 text-right text-slate-600 tabular-nums">
+                          {line.quantity} × {inr(line.rate)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold text-navy tabular-nums sm:px-6">
+                          {inr(lineAmount(line))}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={3} className="px-5 py-6 text-center text-sm text-muted">
+                        No line items.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Totals block */}
+            <div className="border-t border-line/80 bg-mist/25 px-5 py-4 sm:px-6">
+              <div className="ml-auto max-w-xs space-y-2 text-sm">
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{inr(totals.subtotal)}</span>
+                </div>
+                {(invoice.discount ?? 0) > 0 ? (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Discount</span>
+                    <span className="tabular-nums">−{inr(invoice.discount ?? 0)}</span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Tax ({taxPct}%)</span>
+                  <span className="tabular-nums">{inr(totals.tax)}</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-line pt-2 font-semibold text-navy">
+                  <span>Total</span>
+                  <span className="tabular-nums">{inr(totals.total)}</span>
+                </div>
+                {paidAmount > 0 ? (
+                  <div className="flex items-center justify-between text-teal">
+                    <span>Paid</span>
+                    <span className="tabular-nums">−{inr(paidAmount)}</span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between border-t border-line pt-2 font-display text-base font-bold text-navy">
+                  <span>Balance due</span>
+                  <span className="tabular-nums">{inr(totals.balance)}</span>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          {/* Record Payment Card */}
+          {ws.allow("billing.write") &&
+          invoice.status !== "paid" &&
+          invoice.status !== "draft" &&
+          invoice.status !== "void" &&
+          totals.balance > 0 ? (
+            <Card className="space-y-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-navy">Record payment</h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  Post a full or partial collection directly to a bank or cash account.
+                </p>
+              </div>
               <PartialPaymentForm
                 amount={partialAmount}
                 method={paymentMethod}
@@ -588,8 +959,240 @@ export function InvoiceDetailPage() {
               />
             </Card>
           ) : null}
-        </>
-      ) : null}
+
+          {/* AI Collection Call Section (Frontend Demo) */}
+          {canCallClient || callLogs.length > 0 ? (
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal ring-1 ring-teal/20">
+                    <Sparkles className="h-4 w-4" aria-hidden />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-base font-bold text-navy">AI collection call</h2>
+                    <p className="text-xs text-muted">
+                      Automated voice follow-up to {clientLabel} ({clientPhone})
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] font-semibold text-navy tabular-nums">
+                  {callLogs.length} / {MAX_AI_CALLS} calls used
+                </span>
+              </div>
+
+              {callState !== "idle" ? (
+                <div className="flex items-center gap-4 rounded-2xl border border-teal/25 bg-[linear-gradient(135deg,#f0fafb_0%,#ffffff_100%)] px-4 py-4">
+                  <div className="relative grid h-11 w-11 shrink-0 place-items-center">
+                    <span className="absolute inset-0 animate-ping rounded-full bg-teal/30" />
+                    <span className="relative grid h-11 w-11 place-items-center rounded-full bg-teal text-white shadow-sm">
+                      <PhoneCall className="h-5 w-5" aria-hidden />
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-navy">
+                      {callState === "ringing"
+                        ? `Calling ${clientLabel} (${clientPhone})…`
+                        : `Connected · AI speaking with ${clientLabel}…`}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted tabular-nums">
+                      {callState === "ringing"
+                        ? `Ringing · ${formatCallTimer(callElapsedSec)}`
+                        : `In call · ${formatCallTimer(callElapsedSec)} · Capturing payment confirmation`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-end gap-1" aria-hidden>
+                      <span className="h-3 w-1 animate-pulse rounded-full bg-teal" />
+                      <span className="h-5 w-1 animate-pulse rounded-full bg-teal [animation-delay:150ms]" />
+                      <span className="h-4 w-1 animate-pulse rounded-full bg-teal [animation-delay:300ms]" />
+                      <span className="h-6 w-1 animate-pulse rounded-full bg-teal [animation-delay:450ms]" />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 border-rose-200 px-3 text-xs text-rose-700 hover:bg-rose-50"
+                      onClick={cancelAiCollectionCall}
+                    >
+                      Cancel call
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {callLogs.length > 0 ? (
+                <div className="space-y-2.5">
+                  {callLogs.map((log, idx) => (
+                    <div
+                      key={log.id}
+                      className={
+                        log.outcome === "answered"
+                          ? "rounded-xl border border-teal/25 bg-teal/5 p-3.5"
+                          : "rounded-xl border border-amber-200 bg-amber-50/70 p-3.5"
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy">
+                          {log.outcome === "answered" ? (
+                            <CheckCircle2 className="h-4 w-4 text-teal" aria-hidden />
+                          ) : (
+                            <PhoneMissed className="h-4 w-4 text-amber-600" aria-hidden />
+                          )}
+                          {log.outcome === "answered" ? "Call answered · Success" : "Client did not pick up"}
+                          {log.duration ? (
+                            <span className="font-normal text-muted tabular-nums">· {log.duration}</span>
+                          ) : null}
+                        </span>
+                        <span className="text-[11px] text-muted tabular-nums">
+                          Attempt #{callLogs.length - idx} · {log.at}
+                        </span>
+                      </div>
+                      <p className="mt-2 rounded-lg bg-white/80 px-3 py-2 text-xs leading-relaxed text-slate-700">
+                        <span className="font-semibold text-navy">AI note: </span>
+                        {log.note}
+                      </p>
+                      {log.outcome === "missed" && idx === 0 && canCallClient ? (
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            className="h-8 px-3 text-xs"
+                            disabled={callState !== "idle" || callsRemaining <= 0}
+                            onClick={startAiCollectionCall}
+                          >
+                            {callsRemaining > 0 ? "Call again" : "Call limit reached"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => sendReminder(invoice.id)}
+                          >
+                            Send reminder instead
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : callState === "idle" ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-mist/40 px-4 py-3.5">
+                  <p className="text-xs text-slate-600">
+                    No AI collection calls placed yet. You can place up to {MAX_AI_CALLS} calls for this invoice.
+                  </p>
+                  <Button
+                    type="button"
+                    className="h-9 px-3.5 text-xs"
+                    disabled={callsRemaining <= 0}
+                    onClick={startAiCollectionCall}
+                  >
+                    <Phone className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                    Start AI call
+                  </Button>
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
+        </div>
+
+        {/* Right sidebar column */}
+        <div className="space-y-5 lg:col-span-4">
+          {ws.allow("billing.write") ? (
+            <Card className="space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Actions</p>
+              <div className="flex flex-col gap-2">
+                {invoice.status === "draft" ? (
+                  <Button className="w-full" onClick={() => markInvoiceSent(invoice.id)}>
+                    Mark sent
+                  </Button>
+                ) : null}
+                {invoice.status === "draft" ? (
+                  <Link
+                    href={`/app/invoices/${invoice.id}/edit`}
+                    className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-line bg-white px-4 text-sm font-semibold text-navy transition hover:bg-mist"
+                  >
+                    Edit invoice
+                  </Link>
+                ) : null}
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  onClick={async () => {
+                    createPaymentLink(invoice.id);
+                    await navigator.clipboard.writeText(link);
+                    setCopied(true);
+                  }}
+                >
+                  {copied ? "Link copied" : "Copy pay link"}
+                </Button>
+                <Link
+                  href={`/pay/${invoice.id}`}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-teal/30 bg-teal/5 px-4 text-sm font-semibold text-teal transition hover:bg-teal/10"
+                >
+                  Open pay page
+                </Link>
+                {invoice.status !== "paid" && invoice.status !== "draft" && invoice.status !== "void" ? (
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={callState !== "idle" || callsRemaining <= 0}
+                    onClick={startAiCollectionCall}
+                  >
+                    <PhoneCall className="mr-1.5 h-4 w-4" aria-hidden />
+                    {callState !== "idle"
+                      ? "Calling client…"
+                      : callsRemaining > 0
+                        ? `AI collection call (${callsRemaining}/${MAX_AI_CALLS} left)`
+                        : "AI call limit reached (3/3)"}
+                  </Button>
+                ) : null}
+                {invoice.status !== "paid" && invoice.status !== "draft" && invoice.status !== "void" ? (
+                  <Button variant="outline" className="w-full" onClick={() => sendReminder(invoice.id)}>
+                    Send reminder
+                  </Button>
+                ) : null}
+                {invoice.status !== "paid" && invoice.status !== "void" && invoice.status !== "draft" ? (
+                  <Button
+                    variant="outline"
+                    className="w-full border-rose-200 text-rose-700 hover:bg-rose-50"
+                    onClick={() => voidInvoice(invoice.id)}
+                  >
+                    Void invoice
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+          ) : null}
+
+          <Card className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Invoice summary</p>
+            <dl className="divide-y divide-line/80 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+                <dt className="text-muted">Client</dt>
+                <dd className="truncate font-semibold text-navy">{clientLabel}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Phone</dt>
+                <dd className="font-medium text-teal tabular-nums">
+                  <a href={`tel:${clientPhone.replace(/\s+/g, "")}`} className="hover:underline">
+                    {clientPhone}
+                  </a>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Invoice #</dt>
+                <dd className="font-mono font-semibold text-navy">{invoice.number}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <dt className="text-muted">Line items</dt>
+                <dd className="font-semibold text-navy tabular-nums">{invoice.lines.length}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+                <dt className="text-muted">Tax rate</dt>
+                <dd className="font-semibold text-navy tabular-nums">{taxPct}%</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </div>
     </Page>
   );
 }

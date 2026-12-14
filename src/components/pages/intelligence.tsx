@@ -271,24 +271,47 @@ export function RiskPage() {
         onFilterChange={list.setFilter}
       />
       <div className="space-y-3">
-        {list.visible.map((item) => (
-          <Card key={item.id}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-semibold text-navy">{item.title}</p>
-                  <StatusBadge value={item.severity} />
-                  <StatusBadge value={item.status} />
+        {list.visible.map((item) => {
+          const text = `${item.title} ${item.detail}`.toLowerCase();
+          const target =
+            text.includes("payment") || text.includes("settlement")
+              ? { href: "/app/payments", label: "View payments" }
+              : text.includes("collection") || text.includes("overdue") || text.includes("invoice")
+                ? { href: "/app/overdue", label: "View overdue" }
+                : text.includes("spend") || text.includes("expense") || text.includes("vendor")
+                  ? { href: "/app/expenses", label: "View expenses" }
+                  : { href: "/app/transactions", label: "View transactions" };
+          return (
+            <Card key={item.id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-semibold text-navy">{item.title}</p>
+                    <StatusBadge value={item.severity} />
+                    <StatusBadge value={item.status} />
+                  </div>
+                  <p className="mt-1 max-w-2xl text-sm text-slate-600">{item.detail}</p>
+                  <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                    {inr(item.amount)} · {item.detectedAt}
+                  </p>
                 </div>
-                <p className="mt-1 max-w-2xl text-sm text-slate-600">{item.detail}</p>
-                <p className="mt-1 text-xs text-slate-500">{inr(item.amount)} · {item.detectedAt}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={target.href}
+                    className="inline-flex h-9 items-center rounded-xl border border-teal/30 bg-teal/5 px-3 text-xs font-semibold text-teal transition hover:bg-teal/10"
+                  >
+                    {target.label}
+                  </Link>
+                  {item.status === "open" && ws.allow("ai") ? (
+                    <Button variant="outline" className="h-9 px-3 text-xs" onClick={() => dismissAnomaly(item.id)}>
+                      Dismiss
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-              {item.status === "open" && ws.allow("ai") ? (
-                <Button variant="outline" onClick={() => dismissAnomaly(item.id)}>Dismiss</Button>
-              ) : null}
-            </div>
-          </Card>
-        ))}
+            </Card>
+          );
+        })}
         {!list.total ? <Card><p className="text-sm text-slate-500">No anomalies match.</p></Card> : null}
       </div>
       {list.total ? (

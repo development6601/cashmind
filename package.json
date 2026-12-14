@@ -7,7 +7,8 @@
     "dev": "node scripts/check-env.mjs && next dev",
     "build": "node scripts/check-env.mjs && next build",
     "start": "node scripts/check-env.mjs && next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:forms": "node scripts/test-frontend-forms.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -29,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.0",
+    "playwright": "^1.66.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
